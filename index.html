@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>NISA・iDeCoお得配分アプリ（JSON連携・退職金最適化）</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NISA・iDeCo" />
+  <meta name="theme-color" content="#0284c7" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 45%, #ecfdf5 100%);
+      color: #0f172a;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.06);
+    }
+    .tab-btn {
+      transition: all 0.18s ease;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #0284c7, #059669);
+      color: #ffffff;
+      box-shadow: 0 4px 10px -2px rgba(2, 132, 199, 0.35);
+    }
+    input[type="range"] {
+      accent-color: #059669;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .toast-enter {
+      animation: toastSlide 0.25s ease-out;
+    }
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+  </style>
+</head>
+<body class="pb-12">
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+  <!-- 隠しJSONファイル入力 -->
+  <input id="json-file-input" type="file" accept=".json,application/json" class="hidden" />
+
+  <!-- ヘッダー（2段構成・前作のデザインを継承） -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200/80 shadow-sm">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3">
+      <!-- 1段目: アイコン＋題名・サブタイトル（省略なし） -->
+      <div class="flex items-start gap-2.5">
+        <div class="shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-sky-600 to-emerald-500 text-white flex items-center justify-center shadow-sm mt-0.5">
+          <i data-lucide="trending-up" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h1 class="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 leading-snug">
+            NISA・iDeCoお得配分アプリ
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 leading-snug mt-0.5">
+            給与シミュレーターJSON連携・退職金・2026年12月iDeCo改正対応
+          </p>
+        </div>
+      </div>
+
+      <!-- 2段目: 左に状態バッジ / 右に「☰ メニュー」 -->
+      <div class="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-slate-100">
+        <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+          <span id="status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span id="status-badge-text">自分のデータ（自動保存中）</span>
+          </span>
+          <button id="btn-back-to-user" type="button" class="hidden items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            自分のデータに戻る
+          </button>
+        </div>
+
+        <div class="relative shrink-0">
+          <button id="btn-menu-toggle" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition">
+            <i data-lucide="menu" class="w-4 h-4"></i>
+            <span>メニュー</span>
+          </button>
+
+          <!-- ドロップダウンメニュー -->
+          <div id="menu-panel" class="hidden absolute right-0 mt-2 w-72 max-w-[90vw] bg-white rounded-2xl shadow-xl border border-slate-200 p-3 z-50 space-y-3">
+            <div>
+              <p class="text-[11px] font-bold text-slate-500 px-1 mb-1.5">サンプルを試す（自分のデータは保護）</p>
+              <div class="grid grid-cols-1 gap-1">
+                <button type="button" data-sample="sample_komuin" class="sample-btn w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold hover:bg-sky-50 text-slate-700 border border-transparent hover:border-sky-200 transition">
+                  🏛️ 地方公務員（30歳・年収480万・条例）
+                </button>
+                <button type="button" data-sample="sample_company_no_dc" class="sample-btn w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold hover:bg-sky-50 text-slate-700 border border-transparent hover:border-sky-200 transition">
+                  🏢 会社員・企業年金なし（35歳・年収650万）
+                </button>
+                <button type="button" data-sample="sample_company_dc" class="sample-btn w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold hover:bg-sky-50 text-slate-700 border border-transparent hover:border-sky-200 transition">
+                  💼 会社員・企業型DCあり（42歳・年収900万）
+                </button>
+              </div>
+            </div>
+
+            <div class="border-t border-slate-100 pt-2.5">
+              <p class="text-[11px] font-bold text-slate-500 px-1 mb-1.5">データ管理（JSON連携）</p>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button id="menu-import-json" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white transition">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                  JSON読込
+                </button>
+                <button id="menu-export-json" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  保存(JSON)
+                </button>
+              </div>
+            </div>
+
+            <div class="border-t border-slate-100 pt-2.5 space-y-1.5">
+              <p class="text-[11px] font-bold text-slate-500 px-1">アプリ操作</p>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button id="menu-refresh" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  最新化
+                </button>
+                <button id="menu-reset" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  リセット
+                </button>
+              </div>
+              <p class="text-[10px] text-slate-500 leading-snug px-1">
+                ※税制改正などの更新後は「最新化」で再読み込み推奨（入力データは消えません）
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 space-y-4 sm:space-y-6">
+    <!-- サマリーバナー（常に最上部に結果が見える） -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      <div class="glass-card p-3 sm:p-4 border-l-4 border-l-emerald-500">
+        <div class="text-[11px] font-semibold text-slate-500">おすすめ配分（月）</div>
+        <div id="top-kpi-split" class="text-sm sm:text-lg font-extrabold text-slate-900 mt-1 leading-tight">-</div>
+        <div id="top-kpi-limit" class="text-[10px] sm:text-[11px] text-emerald-700 font-semibold mt-0.5">iDeCo上限: -</div>
+      </div>
+      <div class="glass-card p-3 sm:p-4 border-l-4 border-l-sky-500">
+        <div class="text-[11px] font-semibold text-slate-500">iDeCo 年間節税額</div>
+        <div id="top-kpi-taxsave" class="text-base sm:text-xl font-extrabold text-sky-700 mt-1">-</div>
+        <div id="top-kpi-taxrate" class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">適用税率: -</div>
+      </div>
+      <div class="glass-card p-3 sm:p-4 border-l-4 border-l-indigo-500">
+        <div class="text-[11px] font-semibold text-slate-500">退職金見込み / 控除枠</div>
+        <div id="top-kpi-retire" class="text-sm sm:text-lg font-extrabold text-slate-900 mt-1 leading-tight">-</div>
+        <div id="top-kpi-deduction-room" class="text-[10px] sm:text-[11px] text-indigo-700 font-semibold mt-0.5">控除残枠: -</div>
+      </div>
+      <div class="glass-card p-3 sm:p-4 border-l-4 border-l-amber-500">
+        <div class="text-[11px] font-semibold text-slate-500">受取時トータル手取り</div>
+        <div id="top-kpi-net-total" class="text-base sm:text-xl font-extrabold text-amber-700 mt-1">-</div>
+        <div id="top-kpi-net-diff" class="text-[10px] sm:text-[11px] text-emerald-700 font-semibold mt-0.5">NISA全額比: -</div>
+      </div>
+    </section>
+
+    <!-- タブナビゲーション -->
+    <nav class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist">
+      <button type="button" data-tab="input" class="tab-btn active shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200">
+        <i data-lucide="file-json" class="w-4 h-4"></i>
+        1. JSON連携・基本
+      </button>
+      <button type="button" data-tab="retirement" class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200">
+        <i data-lucide="landmark" class="w-4 h-4"></i>
+        2. 退職金・条例
+      </button>
+      <button type="button" data-tab="optimize" class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200">
+        <i data-lucide="pie-chart" class="w-4 h-4"></i>
+        3. 配分最適化・比較
+      </button>
+      <button type="button" data-tab="exit" class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200">
+        <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+        4. iDeCo出口戦略
+      </button>
+    </nav>
+
+    <!-- ===== タブ1: JSON連携・基本設定 ===== -->
+    <section id="panel-input" class="tab-panel space-y-4">
+      <!-- JSONドロップゾーン -->
+      <div id="json-dropzone" class="glass-card p-4 sm:p-5 border-2 border-dashed border-sky-300 bg-gradient-to-r from-sky-50/80 to-emerald-50/80 hover:border-sky-500 transition cursor-pointer">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="file-up" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900">給与・節税シミュレーターのJSONを読み込む</h2>
+              <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                ファイルをドラッグ＆ドロップ、またはクリックして選択（最大1MB）。年収・社会保険料・現在のiDeCo掛金・課税所得を自動で引き継ぎます。
+              </p>
+            </div>
+          </div>
+          <button id="btn-trigger-json" type="button" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+            ファイルを選択
+          </button>
+        </div>
+        <div id="json-import-summary" class="hidden mt-3 p-3 rounded-xl bg-white/90 border border-emerald-200 text-xs text-slate-700"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- 職業・iDeCo上限設定 -->
+        <div class="glass-card p-4 sm:p-5 space-y-4">
+          <div class="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+            <i data-lucide="briefcase" class="w-4 h-4 text-sky-600"></i>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">職業区分・2026年12月iDeCo上限</h3>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <label for="inp-job-type" class="block text-xs font-bold text-slate-700 mb-1">職業区分</label>
+              <select id="inp-job-type" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <option value="komuin">公務員（国家・地方共済組合員）→ 上限 54,000円/月</option>
+                <option value="shigaku">私立学校教職員（私学共済）→ 上限 55,000円/月</option>
+                <option value="company_no_dc">会社員（企業年金なし）→ 上限 62,000円/月</option>
+                <option value="company_dc">会社員（企業型DC / DBあり）→ 62,000円−他制度掛金</option>
+                <option value="self">自営業・フリーランス（第1号）→ 上限 75,000円/月</option>
+                <option value="self_fuka">自営業（付加保険料あり）→ 上限 74,000円/月</option>
+              </select>
+            </div>
+
+            <div id="wrap-dc-other" class="hidden">
+              <label for="inp-other-dc" class="block text-xs font-bold text-slate-700 mb-1">
+                企業型DC事業主掛金 ＋ DB等他制度掛金相当額（円/月）
+              </label>
+              <input id="inp-other-dc" type="number" min="0" max="62000" step="1000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              <p class="text-[11px] text-slate-500 mt-1">※2026年12月改正により「月額2万円上限」は撤廃されました。</p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-sky-900">あなたのiDeCo拠出上限額</span>
+              <span id="disp-ideco-limit" class="text-base font-extrabold text-sky-700">54,000円 / 月</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="inp-annual-income" class="block text-xs font-bold text-slate-700 mb-1">額面年収（円）</label>
+                <input id="inp-annual-income" type="number" min="0" max="50000000" step="10000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
+              <div>
+                <label for="inp-taxable-income" class="block text-xs font-bold text-slate-700 mb-1">
+                  課税所得（目安・円）
+                  <button id="btn-est-taxable" type="button" class="ml-1 text-[10px] font-bold text-sky-600 underline hover:text-sky-800">自動推定</button>
+                </label>
+                <input id="inp-taxable-income" type="number" min="0" max="50000000" step="10000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span class="text-slate-600">iDeCo節税に効く限界税率（復興税含む＋住民税10%）</span>
+              <span id="disp-marginal-rate" class="font-extrabold text-slate-900 text-sm">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 年齢・投資予算・資金制約 -->
+        <div class="glass-card p-4 sm:p-5 space-y-4">
+          <div class="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+            <i data-lucide="sliders" class="w-4 h-4 text-emerald-600"></i>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">年齢・投資予算・運用条件</h3>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label for="inp-age" class="block text-xs font-bold text-slate-700 mb-1">現在年齢</label>
+              <input id="inp-age" type="number" min="18" max="69" step="1" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="inp-retire-age" class="block text-xs font-bold text-slate-700 mb-1">退職金受取</label>
+              <input id="inp-retire-age" type="number" min="30" max="75" step="1" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="inp-ideco-receive-age" class="block text-xs font-bold text-slate-700 mb-1">iDeCo受取</label>
+              <input id="inp-ideco-receive-age" type="number" min="60" max="75" step="1" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="inp-budget" class="block text-xs font-bold text-slate-700 mb-1">毎月の投資予算（円）</label>
+              <input id="inp-budget" type="number" min="0" max="360000" step="1000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <p class="text-[10px] text-slate-500 mt-1">iDeCo＋新NISAの合計月額</p>
+            </div>
+            <div>
+              <label for="inp-return-rate" class="block text-xs font-bold text-slate-700 mb-1">想定年利（%）</label>
+              <input id="inp-return-rate" type="number" min="0" max="15" step="0.5" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <p class="text-[10px] text-slate-500 mt-1">インデックス例: 4〜6%</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="inp-ideco-balance" class="block text-xs font-bold text-slate-700 mb-1">現在のiDeCo残高（円）</label>
+              <input id="inp-ideco-balance" type="number" min="0" max="100000000" step="10000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="inp-ideco-years" class="block text-xs font-bold text-slate-700 mb-1">iDeCo既加入年数</label>
+              <input id="inp-ideco-years" type="number" min="0" max="45" step="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="inp-liquidity-pct" class="block text-xs font-bold text-slate-700 mb-1">60歳前に使う予定割合（%）</label>
+              <input id="inp-liquidity-pct" type="number" min="0" max="100" step="5" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <p class="text-[10px] text-slate-500 mt-1">住宅・教育費などNISAに確保する分</p>
+            </div>
+            <div>
+              <label for="inp-nisa-used" class="block text-xs font-bold text-slate-700 mb-1">新NISA既利用枠（万円）</label>
+              <input id="inp-nisa-used" type="number" min="0" max="1800" step="10" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <p class="text-[10px] text-slate-500 mt-1">生涯投資枠1,800万円のうち</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label for="inp-ideco-fee" class="block text-xs font-bold text-slate-700 mb-1">iDeCo年間手数料（円/年）</label>
+              <input id="inp-ideco-fee" type="number" min="0" max="20000" step="100" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <p class="text-[10px] text-slate-500 mt-1">ネット証券最安目安: 約2,052円</p>
+            </div>
+            <div>
+              <label for="inp-base-ideco" class="block text-xs font-bold text-slate-700 mb-1">比較基準のiDeCo（円/月）</label>
+              <input id="inp-base-ideco" type="number" min="0" max="75000" step="1000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <p class="text-[10px] text-slate-500 mt-1">ふるさと納税上限の増減計算用</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== タブ2: 退職金・条例設定 ===== -->
+    <section id="panel-retirement" class="tab-panel hidden space-y-4">
+      <div class="glass-card p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="landmark" class="w-4 h-4 text-indigo-600"></i>
+              退職金・退職手当の算出方法
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">ここでの金額がiDeCoの「退職所得控除」の残り枠に直結します。</p>
+          </div>
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 self-start">
+            <button type="button" data-ret-mode="manual" class="ret-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">手動入力</button>
+            <button type="button" data-ret-mode="company" class="ret-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">会社規則</button>
+            <button type="button" data-ret-mode="komuin" class="ret-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">公務員条例</button>
+          </div>
+        </div>
+
+        <!-- モードA: 手動入力 -->
+        <div id="ret-panel-manual" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="ret-manual-amount" class="block text-xs font-bold text-slate-700 mb-1">受け取れる退職金の見込み額（円）</label>
+              <input id="ret-manual-amount" type="number" min="0" max="200000000" step="100000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="ret-manual-years" class="block text-xs font-bold text-slate-700 mb-1">退職時の勤続年数（年）</label>
+              <input id="ret-manual-years" type="number" min="0" max="50" step="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- モードB: 会社の退職金規則を登録 -->
+        <div id="ret-panel-company" class="hidden space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="comp-rule-name" class="block text-xs font-bold text-slate-700 mb-1">規則名（保存用メモ）</label>
+              <input id="comp-rule-name" type="text" maxlength="40" placeholder="例: ○○株式会社 退職金規程" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="comp-calc-type" class="block text-xs font-bold text-slate-700 mb-1">計算方式</label>
+              <select id="comp-calc-type" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="salary_rate">基本給 × 勤続年数 × 支給係数</option>
+                <option value="point">ポイント制（年間ポイント × 年数 × 単価）</option>
+                <option value="fixed">定額積立（月額 × 勤続年数 × 12）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="comp-years" class="block text-xs font-bold text-slate-700 mb-1">勤続年数（年）</label>
+              <input id="comp-years" type="number" min="1" max="50" step="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label id="comp-lbl-a" for="comp-val-a" class="block text-xs font-bold text-slate-700 mb-1">退職時基本給（円）</label>
+              <input id="comp-val-a" type="number" min="0" max="10000000" step="1000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label id="comp-lbl-b" for="comp-val-b" class="block text-xs font-bold text-slate-700 mb-1">支給係数（例: 0.85）</label>
+              <input id="comp-val-b" type="number" min="0" max="1000000" step="0.05" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-save-company-rule" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              この規則をブラウザに保存
+            </button>
+            <span class="text-[11px] text-slate-500">※複数の会社規則を保存して切り替え比較できます</span>
+          </div>
+
+          <div id="saved-company-rules-list" class="space-y-1.5"></div>
+        </div>
+
+        <!-- モードC: 公務員の退職手当条例ベース算出 -->
+        <div id="ret-panel-komuin" class="hidden space-y-4">
+          <!-- 都道府県・市区町村の条例検索アシスタント -->
+          <div class="p-3.5 rounded-xl bg-gradient-to-r from-sky-50 to-indigo-50 border border-sky-200 space-y-3">
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <div>
+                <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-sky-600"></i>
+                  都道府県・市区町村の退職手当条例を検索・保存
+                </div>
+                <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                  ブラウザの制限上、自治体サイトの例規集を自動で直接取得することはできませんが、ワンクリックで公式例規を検索し、下の入力欄に反映して自治体ごとに保存できます。
+                </p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label for="kom-pref" class="block text-[11px] font-bold text-slate-700 mb-1">都道府県</label>
+                <input id="kom-pref" type="text" maxlength="10" placeholder="例: 愛知県" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
+              <div>
+                <label for="kom-city" class="block text-[11px] font-bold text-slate-700 mb-1">市区町村・団体名（任意）</label>
+                <input id="kom-city" type="text" maxlength="20" placeholder="例: 豊田市（県職員なら空欄）" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
+              <div class="flex items-end gap-1.5">
+                <button id="btn-search-ordinance" type="button" class="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white transition">
+                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                  条例を検索
+                </button>
+                <button id="btn-search-lgjp" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-50 text-sky-700 border border-sky-300 transition" title="自治体公式サイト(.lg.jp)内で検索">
+                  公式例規
+                </button>
+              </div>
+            </div>
+
+            <!-- 条例全文コピペ / PDF・画像からの自動抽出 -->
+            <details class="rounded-lg bg-white/90 border border-sky-200 p-2.5" open>
+              <summary class="text-[11px] font-bold text-sky-800 cursor-pointer select-none">
+                ✨ 条例の全文コピペ・PDF・画像から読み取り（AI抽出 / 簡易抽出）
+              </summary>
+              <div class="mt-2.5 space-y-2.5">
+                <!-- Gemini APIキー設定（任意） -->
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <label for="inp-gemini-key" class="text-[11px] font-bold text-slate-700">Gemini APIキー（全文AI抽出用・ブラウザ保存）</label>
+                    <button id="btn-clear-gemini-key" type="button" class="text-[10px] font-bold text-rose-600 hover:underline">キーを消去</button>
+                  </div>
+                  <div class="flex gap-1.5">
+                    <input id="inp-gemini-key" type="password" autocomplete="off" placeholder="AIza...（Google AI Studioで発行したキー）" class="flex-1 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                    <button id="btn-save-gemini-key" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-700 hover:bg-slate-800 text-white transition">保存</button>
+                  </div>
+                  <p class="text-[10px] text-slate-500 leading-snug">※キーは外部サーバーへ送らずこのブラウザ内にのみ保存します。PDF・スクショ読み取りや全文コピペの条文解析に使います。</p>
+                </div>
+
+                <!-- 入力方法の切り替え（条文コピペ / URL / PDF・画像） -->
+                <div class="space-y-2">
+                  <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100">
+                    <button type="button" data-ord-src="text" class="ord-src-btn px-2 py-1.5 rounded-lg text-[11px] font-bold bg-white text-sky-700 shadow-sm transition">
+                      📝 条文コピペ
+                    </button>
+                    <button type="button" data-ord-src="url" class="ord-src-btn px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white/60 transition">
+                      🔗 URL
+                    </button>
+                    <button type="button" data-ord-src="file" class="ord-src-btn px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white/60 transition">
+                      📎 PDF・画像
+                    </button>
+                  </div>
+
+                  <!-- 条文コピペ専用エリア -->
+                  <div id="ord-box-text" class="space-y-1">
+                    <label for="kom-paste-text" class="block text-[11px] font-bold text-slate-700">条文を貼り付けるならここ</label>
+                    <textarea id="kom-paste-text" rows="4" maxlength="150000" placeholder="条例の全文、または支給率・附則（調整率）・調整月額が書かれた箇所をそのまま貼り付けてください..." class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+                  </div>
+
+                  <!-- URL専用エリア -->
+                  <div id="ord-box-url" class="hidden space-y-1.5">
+                    <label for="kom-url-input" class="block text-[11px] font-bold text-slate-700">条例ページのURLを貼り付けるならここ</label>
+                    <div class="flex gap-1.5">
+                      <input id="kom-url-input" type="url" maxlength="500" placeholder="https://www.city.example.lg.jp/..." class="flex-1 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                      <button id="btn-open-kom-url" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white hover:bg-slate-50 text-sky-700 border border-sky-300 transition">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                        開く
+                      </button>
+                    </div>
+                    <p class="text-[10px] text-slate-500 leading-snug">
+                      ※AI抽出時にURLの参照を試みます（自治体サイトの仕組み上、直接読めない場合は「開く」から本文をコピーして「条文コピペ」に貼ってください）。
+                    </p>
+                  </div>
+
+                  <!-- PDF・画像専用エリア -->
+                  <div id="ord-box-file" class="hidden space-y-1.5">
+                    <label class="block text-[11px] font-bold text-slate-700">条例PDF・スクショを添付するならここ</label>
+                    <div class="flex flex-wrap items-center gap-2 p-3 rounded-lg border-2 border-dashed border-slate-300 bg-white">
+                      <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 cursor-pointer transition">
+                        <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
+                        <span id="kom-file-label">ファイルを選ぶ（PDF / 画像）</span>
+                        <input id="kom-file-input" type="file" accept="application/pdf,image/*" class="hidden" />
+                      </label>
+                      <button id="btn-clear-kom-file" type="button" class="hidden text-[11px] font-bold text-rose-600 hover:underline">添付解除</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button id="btn-ai-parse-ordinance" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    AIで全文・PDFから抽出
+                  </button>
+                  <button id="btn-parse-ordinance" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+                    <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                    簡易抽出（API不要）
+                  </button>
+                  <button id="btn-save-kom-preset" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition">
+                    <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+                    この自治体設定を保存
+                  </button>
+                </div>
+
+                <div id="kom-ai-result" class="hidden p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-slate-800 leading-relaxed"></div>
+              </div>
+            </details>
+
+            <div id="saved-kom-presets-list" class="space-y-1"></div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 leading-relaxed">
+            <strong>計算式（国家・地方公務員モデル）</strong>：
+            <span class="font-mono">退職手当 ＝ 基本額（退職日給料月額 × 支給率） ＋ 調整額（上位60ヶ月分の合計）</span>
+            <br />
+            ※標準モデルには調整率（83.7/100）適用済みの支給率を採用しています。自治体の独自条例がある場合は、下の「条例パラメータを上書き」で調整できます。
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label for="kom-salary" class="block text-xs font-bold text-slate-700 mb-1">退職日の給料月額（円）</label>
+              <input id="kom-salary" type="number" min="0" max="1500000" step="1000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <p class="text-[10px] text-slate-500 mt-1 leading-snug">※今の給料ではなく<strong>退職日の見込み給料月額</strong>（地域・扶養手当除外）。目安: 一般33万 / 主任・係長36〜38万 / 課長補佐40万〜</p>
+            </div>
+            <div>
+              <label for="kom-years" class="block text-xs font-bold text-slate-700 mb-1">勤続年数（年）</label>
+              <input id="kom-years" type="number" min="1" max="45" step="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="kom-reason" class="block text-xs font-bold text-slate-700 mb-1">退職区分</label>
+              <select id="kom-reason" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                <option value="teinen">定年・任期終了など</option>
+                <option value="jiko">自己都合退職</option>
+                <option value="oubo">早期退職応募認定・整理</option>
+              </select>
+            </div>
+            <div>
+              <label for="kom-adj-tier" class="block text-xs font-bold text-slate-700 mb-1">調整月額の区分（上位60月）</label>
+              <select id="kom-adj-tier" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                <option value="65000">区分1（65,000円/月）</option>
+                <option value="59550">区分2（59,550円/月）</option>
+                <option value="54150">区分3（54,150円/月）</option>
+                <option value="43350" selected>区分4（43,350円/月・係長〜課長補佐目安）</option>
+                <option value="32500">区分5（32,500円/月）</option>
+                <option value="27100">区分6（27,100円/月）</option>
+                <option value="21700">区分7（21,700円/月・主任級目安）</option>
+                <option value="0">区分8（0円/月）</option>
+              </select>
+            </div>
+          </div>
+
+          <details class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <summary class="text-xs font-bold text-slate-700 cursor-pointer select-none">
+              ⚙️ 自治体の独自条例パラメータを上書きする（任意）
+            </summary>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+              <div>
+                <label for="kom-override-rate" class="block text-[11px] font-bold text-slate-600 mb-1">支給率の直接指定（空欄で自動）</label>
+                <input id="kom-override-rate" type="number" min="0" max="100" step="0.01" placeholder="例: 47.709" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </div>
+              <div>
+                <label for="kom-override-adj" class="block text-[11px] font-bold text-slate-600 mb-1">調整月額の直接指定（円・空欄で区分値）</label>
+                <input id="kom-override-adj" type="number" min="0" max="200000" step="100" placeholder="例: 43350" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </div>
+              <div>
+                <label for="kom-override-months" class="block text-[11px] font-bold text-slate-600 mb-1">調整額の算入月数（標準60月）</label>
+                <input id="kom-override-months" type="number" min="0" max="120" step="1" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </div>
+            </div>
+          </details>
+
+          <div id="kom-breakdown" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- 算出結果サマリー（全モード共通） -->
+        <div class="p-4 rounded-xl bg-gradient-to-r from-indigo-50 to-sky-50 border border-indigo-200">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center sm:text-left">
+            <div>
+              <div class="text-[11px] font-semibold text-indigo-700">算出された退職金見込み額</div>
+              <div id="ret-summary-amount" class="text-xl font-extrabold text-slate-900 mt-0.5">-</div>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-indigo-700">退職所得控除（勤続年数分）</div>
+              <div id="ret-summary-deduction" class="text-xl font-extrabold text-emerald-700 mt-0.5">-</div>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-indigo-700">退職金単体の税金 / 手取り</div>
+              <div id="ret-summary-tax-net" class="text-sm sm:text-base font-bold text-slate-800 mt-1">-</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== タブ3: 配分最適化・比較 ===== -->
+    <section id="panel-optimize" class="tab-panel hidden space-y-4">
+      <div class="glass-card p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">iDeCo と 新NISA の毎月配分スライダー</h2>
+            <p class="text-xs text-slate-500 mt-0.5">投資予算をどう分けると「節税＋運用益−出口税金」が一番お得かリアルタイムに比較できます。</p>
+          </div>
+          <button id="btn-apply-optimal" type="button" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-600 to-emerald-600 hover:opacity-95 text-white shadow-sm transition">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            おすすめ最適配分を自動セット
+          </button>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-bold">
+            <span class="text-sky-700">iDeCo: <span id="slider-lbl-ideco">-</span> / 月</span>
+            <span class="text-emerald-700">新NISA: <span id="slider-lbl-nisa">-</span> / 月</span>
+          </div>
+          <input id="inp-ideco-ratio" type="range" min="0" max="100" step="5" class="w-full h-2.5 rounded-lg cursor-pointer" />
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span>NISA重視（流動性◎）</span>
+            <span id="slider-hint-text" class="font-semibold text-slate-700"></span>
+            <span>iDeCo重視（節税◎）</span>
+          </div>
+        </div>
+
+        <!-- 最適化アドバイス -->
+        <div id="optimizer-advice-box" class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-slate-800 leading-relaxed"></div>
+        <div id="optimizer-sub-notes" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
+      </div>
+
+      <!-- グラフ2枚 -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card p-4 sm:p-5">
+          <h3 class="text-sm font-bold text-slate-900 mb-1">資産残高＋累計節税額の推移比較</h3>
+          <p class="text-[11px] text-slate-500 mb-3">iDeCo受取年齢までの積み上がり（毎年再投資した参考値）</p>
+          <div class="relative h-72">
+            <canvas id="chart-growth"></canvas>
+          </div>
+        </div>
+        <div class="glass-card p-4 sm:p-5">
+          <h3 class="text-sm font-bold text-slate-900 mb-1">受取時の実質手取り・税負担比較</h3>
+          <p class="text-[11px] text-slate-500 mb-3">「現在の配分」vs「新NISA全額」vs「iDeCo最大活用」</p>
+          <div class="relative h-72">
+            <canvas id="chart-comparison"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== タブ4: iDeCo出口戦略 ===== -->
+    <section id="panel-exit" class="tab-panel hidden space-y-4">
+      <div id="exit-rule-alert" class="glass-card p-4 sm:p-5 border-l-4"></div>
+
+      <div class="glass-card p-4 sm:p-5 space-y-4">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">退職所得控除の消費・重複イメージ</h2>
+          <p class="text-xs text-slate-500 mt-0.5">退職金とiDeCo一時金がどれくらい控除枠に収まるか（同じ年の受取を基準に判定）</p>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex justify-between text-xs font-bold text-slate-700">
+            <span id="gauge-lbl-left">合算額: -</span>
+            <span id="gauge-lbl-right">控除上限: -</span>
+          </div>
+          <div class="w-full h-5 rounded-full bg-slate-200 overflow-hidden flex">
+            <div id="gauge-bar-retire" class="bg-indigo-500 h-full transition-all duration-300" title="退職金"></div>
+            <div id="gauge-bar-ideco" class="bg-sky-500 h-full transition-all duration-300" title="iDeCo一時金"></div>
+            <div id="gauge-bar-over" class="bg-rose-500 h-full transition-all duration-300" title="控除超過（1/2課税）"></div>
+          </div>
+          <div class="flex flex-wrap gap-3 text-[11px] text-slate-600">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500"></span>退職金</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span>iDeCo一時金（控除内）</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>控除超過分（1/2課税対象）</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3パターン比較テーブル -->
+      <div class="glass-card p-4 sm:p-5 space-y-3">
+        <h3 class="text-sm sm:text-base font-bold text-slate-900">iDeCoの受け取り方 3パターン比較</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm border-collapse min-w-[540px]">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-600 text-left">
+                <th class="py-2 px-2 font-bold">受取パターン</th>
+                <th class="py-2 px-2 font-bold">ルールの要点</th>
+                <th class="py-2 px-2 font-bold text-right">iDeCo側税金</th>
+                <th class="py-2 px-2 font-bold text-right">退職金＋iDeCo手取り</th>
+                <th class="py-2 px-2 font-bold text-center">評価</th>
+              </tr>
+            </thead>
+            <tbody id="exit-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          ※年金受取は「公的年金等控除」（65歳未満60万円／65歳以上110万円）を基準にした概算で、公的年金（厚生年金・国民年金）と合算されるため実際は社会保険料や他年金受給額により税額が増減します。
+        </p>
+      </div>
+    </section>
+
+    <!-- フッター（免責事項） -->
+    <footer class="pt-4 mt-6 border-t border-slate-200 text-center text-[11px] text-slate-500 leading-relaxed space-y-1">
+      <p>※本アプリの試算結果は2026年時点の一般的な税制（2026年12月施行のiDeCo拠出限度額改正、2026年1月施行の10年ルール等）およびモデル条例に基づく概算の目安であり、個別の税務相談・投資助言を行うものではありません。</p>
+      <p>※実際の税額・退職手当条例・iDeCo上限額は勤務先の規程や個々の状況により異なるため、最終確認は勤務先の人事・給与担当、税務署、または税理士等の専門家にご確認ください。</p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY_USER = 'nisa_ideco_opt_user_v1';
+      const STORAGE_KEY_RULES = 'nisa_ideco_opt_company_rules_v1';
+      const STORAGE_KEY_KOM_PRESETS = 'nisa_ideco_opt_kom_presets_v1';
+      const STORAGE_KEY_GEMINI = 'nisa_ideco_opt_gemini_key_v1';
+      const MAX_ORD_FILE_BYTES = 20 * 1024 * 1024;
+      const MAX_JSON_BYTES = 1024 * 1024; // 1MB
+
+      // 公務員退職手当モデル支給率（調整率83.7/100適用後・検索検証済み）
+      const KOMUIN_RATES = {
+        teinen: [
+          [0, 0], [1, 0.837], [3, 2.511], [5, 4.185], [10, 8.37],
+          [15, 16.216875], [20, 24.586875], [25, 33.27075],
+          [30, 40.80375], [35, 47.709], [45, 47.709]
+        ],
+        jiko: [
+          [0, 0], [1, 0.5022], [3, 1.5066], [5, 2.511], [10, 5.022],
+          [15, 10.3788], [20, 19.6695], [25, 28.0395],
+          [30, 34.7355], [35, 39.7575], [38, 42.7707], [40, 44.7795], [45, 47.709]
+        ],
+        oubo: [
+          [0, 0], [1, 1.2555], [3, 3.7665], [5, 6.2775], [10, 12.555],
+          [15, 19.46025], [20, 26.3655], [25, 33.27075],
+          [30, 40.80375], [35, 47.709], [45, 47.709]
+        ]
+      };
+
+      const SAMPLES = {
+        sample_komuin: {
+          label: 'サンプル: 地方公務員（30歳・年収480万）',
+          jobType: 'komuin',
+          otherDcMonthly: 0,
+          annualIncome: 4800000,
+          taxableIncome: 2150000,
+          age: 30,
+          retireAge: 65,
+          idecoReceiveAge: 60,
+          monthlyBudget: 50000,
+          returnRate: 5.0,
+          idecoBalance: 300000,
+          idecoYears: 2,
+          liquidityPct: 30,
+          nisaUsedMan: 120,
+          idecoRatio: 40,
+          retMode: 'komuin',
+          retManualAmount: 18000000,
+          retManualYears: 35,
+          komSalary: 380000,
+          komYears: 38,
+          komReason: 'teinen',
+          komAdjTier: 43350,
+          komOverrideRate: '',
+          komOverrideAdj: '',
+          komOverrideMonths: 60
+        },
+        sample_company_no_dc: {
+          label: 'サンプル: 会社員・企業年金なし（35歳・年収650万）',
+          jobType: 'company_no_dc',
+          otherDcMonthly: 0,
+          annualIncome: 6500000,
+          taxableIncome: 3400000,
+          age: 35,
+          retireAge: 65,
+          idecoReceiveAge: 60,
+          monthlyBudget: 80000,
+          returnRate: 5.0,
+          idecoBalance: 800000,
+          idecoYears: 4,
+          liquidityPct: 25,
+          nisaUsedMan: 240,
+          idecoRatio: 60,
+          retMode: 'manual',
+          retManualAmount: 10000000,
+          retManualYears: 30,
+          komSalary: 380000,
+          komYears: 30,
+          komReason: 'teinen',
+          komAdjTier: 43350,
+          komOverrideRate: '',
+          komOverrideAdj: '',
+          komOverrideMonths: 60
+        },
+        sample_company_dc: {
+          label: 'サンプル: 会社員・企業型DCあり（42歳・年収900万）',
+          jobType: 'company_dc',
+          otherDcMonthly: 15000,
+          annualIncome: 9000000,
+          taxableIncome: 5600000,
+          age: 42,
+          retireAge: 65,
+          idecoReceiveAge: 65,
+          monthlyBudget: 100000,
+          returnRate: 5.0,
+          idecoBalance: 2500000,
+          idecoYears: 8,
+          liquidityPct: 20,
+          nisaUsedMan: 450,
+          idecoRatio: 45,
+          retMode: 'company',
+          compRuleName: 'モデル規程（基本給×年数×0.9）',
+          compCalcType: 'salary_rate',
+          compYears: 35,
+          compValA: 480000,
+          compValB: 0.9,
+          retManualAmount: 15000000,
+          retManualYears: 35
+        }
+      };
+
+      const DEFAULT_STATE = Object.assign({
+        compRuleName: 'マイ会社規程',
+        compCalcType: 'salary_rate',
+        compYears: 30,
+        compValA: 350000,
+        compValB: 0.85,
+        komSalary: 380000,
+        komYears: 38,
+        komReason: 'teinen',
+        komAdjTier: 43350,
+        komOverrideRate: '',
+        komOverrideAdj: '',
+        idecoFeeAnnual: 2052,
+        baseIdecoMonthly: 0,
+        komOverrideMonths: 60,
+        komPref: '',
+        komCity: '',
+        importedSourceName: ''
+      }, SAMPLES.sample_komuin);
+      delete DEFAULT_STATE.label;
+
+      let userState = clone(DEFAULT_STATE);
+      let activeState = userState;
+      let activeSampleKey = null;
+      let savedCompanyRules = [];
+      let savedKomPresets = [];
+      let growthChart = null;
+      let compChart = null;
+
+      // ===== ユーティリティ =====
+      function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function safeNum(val, fallback = 0, min = 0, max = 1e10) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.min(max, Math.max(min, n));
+      }
+
+      function safeStr(val, maxLen = 60) {
+        return String(val ?? '').slice(0, maxLen).trim();
+      }
+
+      function fmtYen(n) {
+        if (!Number.isFinite(n)) return '0円';
+        return Math.round(n).toLocaleString('ja-JP') + '円';
+      }
+
+      function fmtMan(n) {
+        if (!Number.isFinite(n)) return '0万円';
+        const man = Math.round(n / 1000) / 10;
+        return man.toLocaleString('ja-JP') + '万円';
+      }
+
+      function showToast(msg, type = 'success') {
+        const box = document.getElementById('toast-container');
+        if (!box) return;
+        const el = document.createElement('div');
+        const colors = {
+          success: 'bg-emerald-700 text-white',
+          info: 'bg-slate-800 text-white',
+          error: 'bg-rose-700 text-white'
+        };
+        el.className = `toast-enter px-4 py-2 rounded-full text-xs font-bold shadow-lg ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      // ===== ストレージ =====
+      function loadStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_USER);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              userState = sanitizeState(parsed);
+              activeState = userState;
+            }
+          }
+          const rawRules = localStorage.getItem(STORAGE_KEY_RULES);
+          if (rawRules) {
+            const arr = JSON.parse(rawRules);
+            if (Array.isArray(arr)) {
+              savedCompanyRules = arr.slice(0, 20).map(r => ({
+                id: safeStr(r.id, 32) || String(Date.now()),
+                name: safeStr(r.name, 40) || '無題の規程',
+                calcType: ['salary_rate', 'point', 'fixed'].includes(r.calcType) ? r.calcType : 'salary_rate',
+                years: safeNum(r.years, 30, 1, 50),
+                valA: safeNum(r.valA, 350000, 0, 1e8),
+                valB: safeNum(r.valB, 0.85, 0, 1e7)
+              }));
+            }
+          }
+          const rawKom = localStorage.getItem(STORAGE_KEY_KOM_PRESETS);
+          if (rawKom) {
+            const karr = JSON.parse(rawKom);
+            if (Array.isArray(karr)) {
+              savedKomPresets = karr.slice(0, 20).map(p => ({
+                id: safeStr(p.id, 32) || String(Date.now()),
+                name: safeStr(p.name, 40) || '自治体条例',
+                pref: safeStr(p.pref, 10),
+                city: safeStr(p.city, 20),
+                overrideRate: p.overrideRate === '' || p.overrideRate === null || p.overrideRate === undefined ? '' : safeNum(p.overrideRate, 0, 0, 100),
+                overrideAdj: p.overrideAdj === '' || p.overrideAdj === null || p.overrideAdj === undefined ? '' : safeNum(p.overrideAdj, 0, 0, 200000),
+                overrideMonths: safeNum(p.overrideMonths, 60, 0, 120)
+              }));
+            }
+          }
+        } catch (e) {
+          console.warn('localStorage load skipped', e);
+        }
+      }
+
+      function saveUserStorage() {
+        if (activeSampleKey) return;
+        try {
+          localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(userState));
+        } catch (e) {
+          console.warn('localStorage save skipped', e);
+        }
+      }
+
+      function saveCompanyRulesStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY_RULES, JSON.stringify(savedCompanyRules));
+        } catch (e) {
+          console.warn('rules save skipped', e);
+        }
+      }
+
+      function saveKomPresetsStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY_KOM_PRESETS, JSON.stringify(savedKomPresets));
+        } catch (e) {
+          console.warn('kom presets save skipped', e);
+        }
+      }
+
+      function sanitizeState(s) {
+        const out = clone(DEFAULT_STATE);
+        const validJobs = ['komuin', 'shigaku', 'company_no_dc', 'company_dc', 'self', 'self_fuka'];
+        if (validJobs.includes(s.jobType)) out.jobType = s.jobType;
+        out.otherDcMonthly = safeNum(s.otherDcMonthly, 0, 0, 62000);
+        out.annualIncome = safeNum(s.annualIncome, 4800000, 0, 100000000);
+        out.taxableIncome = safeNum(s.taxableIncome, 2150000, 0, 100000000);
+        out.age = safeNum(s.age, 30, 18, 69);
+        out.retireAge = safeNum(s.retireAge, 65, 30, 75);
+        out.idecoReceiveAge = safeNum(s.idecoReceiveAge, 60, 60, 75);
+        out.monthlyBudget = safeNum(s.monthlyBudget, 50000, 0, 360000);
+        out.returnRate = safeNum(s.returnRate, 5.0, 0, 15);
+        out.idecoBalance = safeNum(s.idecoBalance, 0, 0, 200000000);
+        out.idecoYears = safeNum(s.idecoYears, 0, 0, 45);
+        out.liquidityPct = safeNum(s.liquidityPct, 30, 0, 100);
+        out.nisaUsedMan = safeNum(s.nisaUsedMan, 0, 0, 1800);
+        out.idecoFeeAnnual = safeNum(s.idecoFeeAnnual, 2052, 0, 20000);
+        out.baseIdecoMonthly = safeNum(s.baseIdecoMonthly, 0, 0, 75000);
+        out.idecoRatio = safeNum(s.idecoRatio, 50, 0, 100);
+        out.retMode = ['manual', 'company', 'komuin'].includes(s.retMode) ? s.retMode : 'komuin';
+        out.retManualAmount = safeNum(s.retManualAmount, 15000000, 0, 300000000);
+        out.retManualYears = safeNum(s.retManualYears, 30, 0, 50);
+        out.compRuleName = safeStr(s.compRuleName, 40) || 'マイ会社規程';
+        out.compCalcType = ['salary_rate', 'point', 'fixed'].includes(s.compCalcType) ? s.compCalcType : 'salary_rate';
+        out.compYears = safeNum(s.compYears, 30, 1, 50);
+        out.compValA = safeNum(s.compValA, 350000, 0, 1e8);
+        out.compValB = safeNum(s.compValB, 0.85, 0, 1e7);
+        out.komSalary = safeNum(s.komSalary, 380000, 0, 1500000);
+        out.komYears = safeNum(s.komYears, 38, 1, 45);
+        out.komReason = ['teinen', 'jiko', 'oubo'].includes(s.komReason) ? s.komReason : 'teinen';
+        out.komAdjTier = safeNum(s.komAdjTier, 43350, 0, 200000);
+        out.komOverrideRate = s.komOverrideRate === '' || s.komOverrideRate === null || s.komOverrideRate === undefined ? '' : safeNum(s.komOverrideRate, 0, 0, 100);
+        out.komOverrideAdj = s.komOverrideAdj === '' || s.komOverrideAdj === null || s.komOverrideAdj === undefined ? '' : safeNum(s.komOverrideAdj, 0, 0, 200000);
+        out.komOverrideMonths = safeNum(s.komOverrideMonths, 60, 0, 120);
+        out.komPref = safeStr(s.komPref, 10);
+        out.komCity = safeStr(s.komCity, 20);
+        out.importedSourceName = safeStr(s.importedSourceName, 60);
+        return out;
+      }
+
+      // ===== 税制・計算ロジック =====
+      function getIdecoLimitMonthly(s) {
+        switch (s.jobType) {
+          case 'komuin': return 54000;
+          case 'shigaku': return 55000;
+          case 'company_no_dc': return 62000;
+          case 'company_dc': return Math.max(0, Math.floor((62000 - safeNum(s.otherDcMonthly, 0, 0, 62000)) / 1000) * 1000);
+          case 'self': return 75000;
+          case 'self_fuka': return 74000;
+          default: return 54000;
+        }
+      }
+
+      function estimateTaxableFromAnnual(annual) {
+        // 給与所得控除（概算）
+        let deduct = 0;
+        if (annual <= 1900000) deduct = 650000;
+        else if (annual <= 3600000) deduct = annual * 0.3 + 80000;
+        else if (annual <= 6600000) deduct = annual * 0.2 + 440000;
+        else if (annual <= 8500000) deduct = annual * 0.1 + 1100000;
+        else deduct = 1950000;
+        const shotoku = Math.max(0, annual - deduct);
+        const social = annual * 0.145;
+        const basic = 580000;
+        return Math.max(0, Math.round((shotoku - social - basic) / 10000) * 10000);
+      }
+
+      function getIncomeTaxRate(taxable) {
+        if (taxable <= 0) return 0;
+        if (taxable <= 1950000) return 0.05;
+        if (taxable <= 3300000) return 0.10;
+        if (taxable <= 6950000) return 0.20;
+        if (taxable <= 9000000) return 0.23;
+        if (taxable <= 18000000) return 0.33;
+        if (taxable <= 40000000) return 0.40;
+        return 0.45;
+      }
+
+      function calcIncomeTaxAmount(taxable) {
+        if (taxable <= 0) return 0;
+        const t = Math.floor(taxable / 1000) * 1000;
+        let base = 0;
+        if (t <= 1950000) base = t * 0.05;
+        else if (t <= 3300000) base = t * 0.10 - 97500;
+        else if (t <= 6950000) base = t * 0.20 - 427500;
+        else if (t <= 9000000) base = t * 0.23 - 636000;
+        else if (t <= 18000000) base = t * 0.33 - 1536000;
+        else if (t <= 40000000) base = t * 0.40 - 2796000;
+        else base = t * 0.45 - 4796000;
+        return Math.max(0, Math.floor(base * 1.021));
+      }
+
+      function getMarginalRate(taxable) {
+        const it = getIncomeTaxRate(taxable);
+        if (taxable <= 0) return { income: 0, resident: 0, total: 0 };
+        return { income: it * 1.021, resident: 0.10, total: it * 1.021 + 0.10 };
+      }
+
+      function calcRetirementDeduction(years) {
+        const y = Math.max(0, Math.floor(years));
+        if (y === 0) return 0;
+        if (y <= 20) return Math.max(800000, y * 400000);
+        return 8000000 + (y - 20) * 700000;
+      }
+
+      function calcRetirementTax(gross, deduction) {
+        const taxableRet = Math.max(0, Math.floor((gross - deduction) / 2 / 1000) * 1000);
+        if (taxableRet <= 0) return 0;
+        const inc = calcIncomeTaxAmount(taxableRet);
+        const res = Math.floor(taxableRet * 0.10);
+        return inc + res;
+      }
+
+      function interpolateRate(table, years) {
+        if (years <= table[0][0]) return table[0][1];
+        for (let i = 1; i < table.length; i++) {
+          const [y0, r0] = table[i - 1];
+          const [y1, r1] = table[i];
+          if (years <= y1) {
+            const ratio = (years - y0) / (y1 - y0);
+            return r0 + (r1 - r0) * ratio;
+          }
+        }
+        return table[table.length - 1][1];
+      }
+
+      function calcRetirementInfo(s) {
+        let amount = 0;
+        let years = 0;
+        let breakdown = null;
+
+        if (s.retMode === 'manual') {
+          amount = s.retManualAmount;
+          years = s.retManualYears;
+        } else if (s.retMode === 'company') {
+          years = s.compYears;
+          if (s.compCalcType === 'salary_rate') amount = s.compValA * s.compYears * s.compValB;
+          else if (s.compCalcType === 'point') amount = s.compValA * s.compYears * s.compValB;
+          else amount = s.compValA * s.compYears * 12;
+        } else {
+          years = s.komYears;
+          const autoRate = interpolateRate(KOMUIN_RATES[s.komReason] || KOMUIN_RATES.teinen, years);
+          const rate = s.komOverrideRate !== '' ? Number(s.komOverrideRate) : autoRate;
+          const adjUnit = s.komOverrideAdj !== '' ? Number(s.komOverrideAdj) : Number(s.komAdjTier);
+          const months = safeNum(s.komOverrideMonths, 60, 0, 120);
+          let factor = 1;
+          if (s.komReason === 'jiko') {
+            if (years <= 9) factor = 0;
+            else if (years <= 24) factor = 0.5;
+          } else {
+            if (years <= 4) factor = 0.5;
+          }
+          const baseAmt = Math.round(s.komSalary * rate);
+          const adjAmt = Math.round(adjUnit * months * factor);
+          amount = baseAmt + adjAmt;
+          breakdown = { rate, autoRate, baseAmt, adjAmt, adjFactor: factor, months };
+        }
+
+        const deduction = calcRetirementDeduction(years);
+        const tax = calcRetirementTax(amount, deduction);
+        return {
+          amount: Math.round(amount),
+          years,
+          deduction,
+          tax,
+          net: Math.round(amount - tax),
+          breakdown
+        };
+      }
+
+      // 将来の積立シミュレーション
+      function simulatePortfolio(s, idecoMonthly, nisaMonthly, retInfo) {
+        const yearsToReceive = Math.max(1, s.idecoReceiveAge - s.age);
+        const contribYears = Math.max(0, Math.min(65 - s.age, yearsToReceive));
+        const r = s.returnRate / 100;
+        const rMonthly = Math.pow(1 + r, 1 / 12) - 1;
+        const marginal = getMarginalRate(s.taxableIncome);
+        const nisaCapTotal = Math.max(0, (1800 - s.nisaUsedMan) * 10000);
+
+        let idecoBal = s.idecoBalance;
+        let nisaBal = 0;
+        let nisaPrincipal = 0;
+        let taxableBal = 0;
+        let taxablePrincipal = 0;
+        let taxSaveCum = 0;
+        let feeCum = 0;
+        const idecoFeeMonthly = safeNum(s.idecoFeeAnnual, 2052, 0, 20000) / 12;
+        const labels = [];
+        const seriesTotal = [];
+
+        for (let y = 1; y <= yearsToReceive; y++) {
+          const active = y <= contribYears;
+          for (let m = 0; m < 12; m++) {
+            if (active) {
+              if (idecoMonthly > 0 || idecoBal > 0) {
+                idecoBal = Math.max(0, (idecoBal + idecoMonthly - idecoFeeMonthly) * (1 + rMonthly));
+                feeCum += idecoFeeMonthly;
+              }
+              if (nisaPrincipal + nisaMonthly <= nisaCapTotal) {
+                nisaBal = (nisaBal + nisaMonthly) * (1 + rMonthly);
+                nisaPrincipal += nisaMonthly;
+              } else {
+                const remain = Math.max(0, nisaCapTotal - nisaPrincipal);
+                nisaBal = (nisaBal + remain) * (1 + rMonthly);
+                nisaPrincipal += remain;
+                const overflow = Math.max(0, nisaMonthly - remain);
+                taxableBal = (taxableBal + overflow) * (1 + rMonthly);
+                taxablePrincipal += overflow;
+              }
+            } else {
+              if (idecoBal > 0) {
+                idecoBal = Math.max(0, (idecoBal - 66) * (1 + rMonthly));
+                feeCum += 66;
+              }
+              nisaBal *= (1 + rMonthly);
+              taxableBal *= (1 + rMonthly);
+            }
+          }
+          if (active) {
+            taxSaveCum += idecoMonthly * 12 * marginal.total;
+          }
+          labels.push(`${s.age + y}歳`);
+          seriesTotal.push(Math.round(idecoBal + nisaBal + taxableBal + taxSaveCum));
+        }
+
+        const taxableGainTax = Math.round(Math.max(0, taxableBal - taxablePrincipal) * 0.20315);
+
+        const totalIdecoYears = s.idecoYears + contribYears;
+        const idecoDeductAlone = calcRetirementDeduction(totalIdecoYears);
+
+        // 受取タイミング判定（2026年1月1日以降ルール）
+        const gap = s.retireAge - s.idecoReceiveAge; // 正ならiDeCoが先
+        let exitTaxTotal = 0;
+        let retTaxOnly = retInfo.tax;
+        let idecoTaxUsed = 0;
+        let ruleStatus = 'same';
+        let ruleMessage = '';
+
+        if (gap === 0) {
+          ruleStatus = 'same';
+          const combinedDeduct = calcRetirementDeduction(Math.max(retInfo.years, totalIdecoYears));
+          exitTaxTotal = calcRetirementTax(retInfo.amount + idecoBal, combinedDeduct);
+          idecoTaxUsed = Math.max(0, exitTaxTotal - retTaxOnly);
+          ruleMessage = '同じ年の受取（合算課税）：長い方の年数分の退職所得控除を1回のみ使います。';
+        } else if (gap > 0) {
+          // iDeCoが先 → 退職金が後（2026年10年ルール）
+          if (gap >= 10) {
+            ruleStatus = 'ok_10y';
+            idecoTaxUsed = calcRetirementTax(idecoBal, idecoDeductAlone);
+            exitTaxTotal = idecoTaxUsed + retTaxOnly;
+            ruleMessage = `理想的な順序（iDeCo先 → ${gap}年後に退職金）：2026年改正の10年ルール（前年以前9年以内）を外せるため、双方の控除を活かせる可能性が高いです。`;
+          } else {
+            ruleStatus = 'warn_10y';
+            // 重複期間を差し引いた概算
+            const combinedDeduct = calcRetirementDeduction(Math.max(retInfo.years, totalIdecoYears));
+            exitTaxTotal = calcRetirementTax(retInfo.amount + idecoBal, combinedDeduct);
+            idecoTaxUsed = Math.max(0, exitTaxTotal - retTaxOnly);
+            ruleMessage = `注意（間隔${gap}年・10年ルール抵触）：2026年1月からiDeCo先→退職金後は10年以上空ける必要があります（重複調整が発生）。`;
+          }
+        } else {
+          // 退職金が先 → iDeCoが後（19年ルール）
+          const afterGap = Math.abs(gap);
+          if (afterGap >= 20) {
+            ruleStatus = 'ok_19y';
+            idecoTaxUsed = calcRetirementTax(idecoBal, idecoDeductAlone);
+            exitTaxTotal = idecoTaxUsed + retTaxOnly;
+            ruleMessage = `20年以上空いているため19年ルールを外せます。`;
+          } else {
+            ruleStatus = 'warn_19y';
+            const combinedDeduct = calcRetirementDeduction(Math.max(retInfo.years, totalIdecoYears));
+            exitTaxTotal = calcRetirementTax(retInfo.amount + idecoBal, combinedDeduct);
+            idecoTaxUsed = Math.max(0, exitTaxTotal - retTaxOnly);
+            ruleMessage = `注意（退職金先→${afterGap}年後にiDeCo）：前年以前19年以内（20年未満）のため重複調整の対象になります。`;
+          }
+        }
+
+        const annualTaxSave = idecoMonthly * 12 * marginal.total;
+        const netTotalWealth = idecoBal + nisaBal + (taxableBal - taxableGainTax) + taxSaveCum - idecoTaxUsed;
+
+        return {
+          yearsToReceive,
+          contribYears,
+          idecoMonthly,
+          nisaMonthly,
+          idecoBal: Math.round(idecoBal),
+          nisaBal: Math.round(nisaBal),
+          taxableBal: Math.round(taxableBal),
+          taxableGainTax,
+          feeCum: Math.round(feeCum),
+          taxSaveCum: Math.round(taxSaveCum),
+          annualTaxSave: Math.round(annualTaxSave),
+          idecoTaxUsed: Math.round(idecoTaxUsed),
+          retTaxOnly: Math.round(retTaxOnly),
+          exitTaxTotal: Math.round(exitTaxTotal),
+          netTotalWealth: Math.round(netTotalWealth),
+          totalIdecoYears,
+          idecoDeductAlone,
+          gap,
+          ruleStatus,
+          ruleMessage,
+          labels,
+          seriesTotal
+        };
+      }
+
+      // 最適配分の探索
+      function findOptimalSplit(s, retInfo) {
+        const limit = getIdecoLimitMonthly(s);
+        const budget = s.monthlyBudget;
+        const lockedBudget = Math.round(budget * (1 - s.liquidityPct / 100));
+        const maxIdecoByLiquidity = Math.min(limit, lockedBudget);
+
+        let best = null;
+        const step = 1000;
+        for (let im = 0; im <= maxIdecoByLiquidity; im += step) {
+          const nm = Math.max(0, budget - im);
+          const sim = simulatePortfolio(s, im, nm, retInfo);
+          if (!best || sim.netTotalWealth > best.sim.netTotalWealth) {
+            best = { idecoMonthly: im, nisaMonthly: nm, sim };
+          }
+        }
+        // 上限ちょうどが未評価ならチェック
+        if (maxIdecoByLiquidity > 0 && maxIdecoByLiquidity % step !== 0) {
+          const nm = Math.max(0, budget - maxIdecoByLiquidity);
+          const sim = simulatePortfolio(s, maxIdecoByLiquidity, nm, retInfo);
+          if (!best || sim.netTotalWealth > best.sim.netTotalWealth) {
+            best = { idecoMonthly: maxIdecoByLiquidity, nisaMonthly: nm, sim };
+          }
+        }
+        if (!best) {
+          const sim = simulatePortfolio(s, 0, budget, retInfo);
+          best = { idecoMonthly: 0, nisaMonthly: budget, sim };
+        }
+        return best;
+      }
+
+      // ===== JSONインポート（添付 index.html / 給与・住民税・節税シミュレーター実構造に完全対応） =====
+      function calcSalaryDeduction2026(income) {
+        if (income <= 740000) return income;
+        if (income <= 2200000) return 740000;
+        if (income <= 3600000) return income * 0.3 + 80000;
+        if (income <= 6600000) return income * 0.2 + 440000;
+        if (income <= 8500000) return income * 0.1 + 1100000;
+        return 1950000;
+      }
+
+      function calcBasicDeduction2026(totalIncome) {
+        if (totalIncome <= 4890000) return 1040000;
+        if (totalIncome <= 6550000) return 670000;
+        if (totalIncome <= 23500000) return 620000;
+        if (totalIncome <= 24000000) return 480000;
+        if (totalIncome <= 24500000) return 320000;
+        if (totalIncome <= 25000000) return 160000;
+        return 0;
+      }
+
+      function parseSalarySimulatorJson(obj, fileName) {
+        const next = clone(userState);
+        const notes = [];
+
+        // 本アプリ自身のJSON
+        if (obj && obj.app === 'nisa_ideco_optimizer' && obj.data) {
+          const imported = sanitizeState(obj.data);
+          imported.importedSourceName = safeStr(fileName, 60);
+          return { state: imported, notes: ['本アプリの保存データを復元しました。'] };
+        }
+
+        // salary_tax_simulator の実JSON構造（fieldsあり）
+        if (obj && obj.fields && typeof obj.fields === 'object' && !Array.isArray(obj.fields)) {
+          const f = obj.fields;
+          const base = safeNum(f.baseSalary, 0, 0, 10000000);
+          const otRaw = safeNum(f.overtimePay, 0, 0, 50000000);
+          const otAnnual = obj.overtimeMode === 'monthly' ? otRaw * 12 : otRaw;
+          const regional = safeNum(f.regionalAllowance, 0);
+          const housing = safeNum(f.housingAllowance, 0);
+          const dependent = safeNum(f.dependentAllowance, 0);
+          const commuting = safeNum(f.commutingAllowance, 0);
+          const bonus = safeNum(f.annualBonus, 0);
+          const diffPay = safeNum(f.differentialPay, 0);
+
+          const allows = Array.isArray(obj.customAllowances) ? obj.customAllowances : [];
+          const deds = Array.isArray(obj.customDeductions) ? obj.customDeductions : [];
+          const slips = Array.isArray(obj.monthlyPayslips) ? obj.monthlyPayslips : [];
+
+          let customTaxableM = 0, customNonTaxableM = 0;
+          allows.forEach(a => {
+            if (!a || typeof a !== 'object') return;
+            if (a.taxable !== false) customTaxableM += safeNum(a.amount, 0);
+            else customNonTaxableM += safeNum(a.amount, 0);
+          });
+
+          const monthlyTaxableFixed = base + regional + housing + dependent + customTaxableM;
+          const nonTaxableComm = Math.min(commuting, 150000);
+          const excessComm = Math.max(0, commuting - 150000);
+
+          const salaryRows = slips.filter(m => m && (m.kind || 'salary') === 'salary');
+          const bonusRows = slips.filter(m => m && m.kind === 'bonus');
+          const confirmedCount = Math.min(12, salaryRows.length);
+          const remMonths = Math.max(0, 12 - confirmedCount);
+          const isAutoSocial = obj.autoSocialIns !== false;
+          const manualSocialM = safeNum(f.manualSocialInsMonthly, 0);
+
+          const bTaxable = bonusRows.reduce((s, m) => s + safeNum(m.taxablePay, 0), 0);
+          const bNonTax = bonusRows.reduce((s, m) => s + safeNum(m.nonTaxablePay, 0), 0);
+          const bSocial = bonusRows.reduce((s, m) => s + safeNum(m.socialIns, 0), 0);
+
+          let grossAnnual = 0, taxableGrossAnnual = 0, socialAnnual = 0;
+          if (obj.calcMode === 'monthly' && confirmedCount > 0) {
+            const active = salaryRows.slice(0, 12);
+            const sumT = active.reduce((s, m) => s + safeNum(m.taxablePay, 0), 0);
+            const sumN = active.reduce((s, m) => s + safeNum(m.nonTaxablePay, 0), 0);
+            const sumS = active.reduce((s, m) => s + safeNum(m.socialIns, 0), 0);
+            const scale = 12 / confirmedCount;
+            taxableGrossAnnual = Math.round(sumT * scale) + bTaxable + bonus + diffPay;
+            grossAnnual = Math.round((sumT + sumN) * scale) + bTaxable + bNonTax + bonus + diffPay;
+            socialAnnual = Math.round(sumS * scale) + bSocial + Math.round((bonus + diffPay) * 0.148);
+          } else if (confirmedCount > 0 || bonusRows.length > 0) {
+            const active = salaryRows.slice(0, 12);
+            const sumT = active.reduce((s, m) => s + safeNum(m.taxablePay, 0), 0);
+            const sumN = active.reduce((s, m) => s + safeNum(m.nonTaxablePay, 0), 0);
+            const sumS = active.reduce((s, m) => s + safeNum(m.socialIns, 0), 0);
+            const remOt = Math.round(otAnnual * (remMonths / 12));
+            const remT = (monthlyTaxableFixed + excessComm) * remMonths + remOt;
+            const remN = (nonTaxableComm + customNonTaxableM) * remMonths;
+            taxableGrossAnnual = sumT + bTaxable + remT + bonus + diffPay;
+            grossAnnual = sumT + sumN + bTaxable + bNonTax + remT + remN + bonus + diffPay;
+            const remSocial = isAutoSocial ? Math.round((remT + remN + bonus + diffPay) * 0.148) : manualSocialM * remMonths;
+            socialAnnual = sumS + bSocial + remSocial;
+          } else {
+            grossAnnual = (monthlyTaxableFixed + commuting + customNonTaxableM) * 12 + otAnnual + bonus + diffPay;
+            taxableGrossAnnual = (monthlyTaxableFixed + excessComm) * 12 + otAnnual + bonus + diffPay;
+            socialAnnual = isAutoSocial ? Math.round(grossAnnual * 0.148) : manualSocialM * 12;
+          }
+
+          const idecoM = Math.min(safeNum(f.idecoMonthly, 0), 68000);
+          const insDed = safeNum(f.insuranceDeduction, 0);
+          const medDed = safeNum(f.medicalDeduction, 0);
+          const furusato = safeNum(f.furusatoThisYear, 0);
+          const hasSpouse = f.hasSpouse === '1';
+          const genDep = safeNum(f.generalDependents, 0);
+          const specDep = safeNum(f.specificDependents, 0);
+          const disDed = safeNum(f.normalDisability, 0) * 270000 + safeNum(f.specialDisability, 0) * 400000 + safeNum(f.cohabSpecialDisability, 0) * 750000;
+          const customDedTotal = deds.filter(d => d && d.isTaxDeductible !== false).reduce((s, d) => s + safeNum(d.amount, 0), 0);
+
+          const salDed = calcSalaryDeduction2026(taxableGrossAnnual);
+          const totalInc = Math.max(0, taxableGrossAnnual - salDed);
+          const basicDed = calcBasicDeduction2026(totalInc);
+          const personalDed = (hasSpouse && totalInc <= 10000000 ? 380000 : 0) + genDep * 380000 + specDep * 630000 + disDed;
+          const furusatoDed = Math.max(0, furusato - 2000);
+          const taxable2026 = Math.max(0, totalInc - (basicDed + socialAnnual + idecoM * 12 + insDed + medDed + personalDed + furusatoDed + customDedTotal));
+
+          next.annualIncome = Math.round(grossAnnual);
+          next.taxableIncome = Math.round(taxable2026);
+          next.baseIdecoMonthly = Math.round(idecoM);
+          if (idecoM > 0) next.monthlyBudget = Math.max(next.monthlyBudget, idecoM);
+          if (base > 0) {
+            notes.push(`額面年収（見込み）: ${fmtMan(next.annualIncome)}（モード: ${obj.calcMode === 'monthly' ? '月別明細' : '月額ベース'}）`);
+          }
+          notes.push(`課税所得（2026年式で再現）: ${fmtMan(next.taxableIncome)}`);
+          notes.push(`現在のiDeCo掛金: ${fmtYen(idecoM)}/月（比較基準に自動設定）`);
+          if (furusato > 0) notes.push(`ふるさと納税予定額: ${fmtYen(furusato)}/年`);
+
+          const rawStr = JSON.stringify(obj);
+          if (rawStr.includes('共済') || rawStr.includes('市役所') || rawStr.includes('互助会')) {
+            next.jobType = 'komuin';
+            next.retMode = 'komuin';
+            notes.push('明細・控除項目から「公務員（共済組合員）」を自動選択');
+          }
+
+          next.importedSourceName = safeStr(fileName, 60);
+          return { state: sanitizeState(next), notes };
+        }
+
+        // フォールバック：フラット構造JSONにも対応
+        const rawAnnual = obj.annualIncome ?? obj.grossAnnual ?? obj.annualGross ?? obj.salaryAnnual;
+        if (rawAnnual !== undefined && Number.isFinite(Number(rawAnnual))) {
+          next.annualIncome = safeNum(rawAnnual, next.annualIncome, 0, 100000000);
+          notes.push(`年収: ${fmtMan(next.annualIncome)}`);
+        }
+        if (obj.taxableIncome !== undefined) {
+          next.taxableIncome = safeNum(obj.taxableIncome, next.taxableIncome, 0, 100000000);
+          notes.push(`課税所得: ${fmtMan(next.taxableIncome)}`);
+        } else if (rawAnnual !== undefined) {
+          next.taxableIncome = estimateTaxableFromAnnual(next.annualIncome);
+          notes.push(`課税所得を自動推定: ${fmtMan(next.taxableIncome)}`);
+        }
+        next.importedSourceName = safeStr(fileName, 60);
+        if (notes.length === 0) {
+          notes.push('JSONを読み込みましたが、一致する金額項目が見つかりませんでした。各数値を確認してください。');
+        }
+        return { state: sanitizeState(next), notes };
+      }
+
+      // ===== DOM反映 =====
+      function syncInputsFromState() {
+        const s = activeState;
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && el.value !== String(v)) el.value = String(v); };
+        setVal('inp-job-type', s.jobType);
+        setVal('inp-other-dc', s.otherDcMonthly);
+        setVal('inp-annual-income', s.annualIncome);
+        setVal('inp-taxable-income', s.taxableIncome);
+        setVal('inp-age', s.age);
+        setVal('inp-retire-age', s.retireAge);
+        setVal('inp-ideco-receive-age', s.idecoReceiveAge);
+        setVal('inp-budget', s.monthlyBudget);
+        setVal('inp-return-rate', s.returnRate);
+        setVal('inp-ideco-balance', s.idecoBalance);
+        setVal('inp-ideco-years', s.idecoYears);
+        setVal('inp-liquidity-pct', s.liquidityPct);
+        setVal('inp-nisa-used', s.nisaUsedMan);
+        setVal('inp-ideco-fee', s.idecoFeeAnnual);
+        setVal('inp-base-ideco', s.baseIdecoMonthly);
+        setVal('inp-ideco-ratio', s.idecoRatio);
+
+        setVal('ret-manual-amount', s.retManualAmount);
+        setVal('ret-manual-years', s.retManualYears);
+        setVal('comp-rule-name', s.compRuleName);
+        setVal('comp-calc-type', s.compCalcType);
+        setVal('comp-years', s.compYears);
+        setVal('comp-val-a', s.compValA);
+        setVal('comp-val-b', s.compValB);
+        setVal('kom-salary', s.komSalary);
+        setVal('kom-years', s.komYears);
+        setVal('kom-reason', s.komReason);
+        setVal('kom-adj-tier', s.komAdjTier);
+        setVal('kom-override-rate', s.komOverrideRate);
+        setVal('kom-override-adj', s.komOverrideAdj);
+        setVal('kom-override-months', s.komOverrideMonths);
+        setVal('kom-pref', s.komPref || '');
+        setVal('kom-city', s.komCity || '');
+
+        document.getElementById('wrap-dc-other').classList.toggle('hidden', s.jobType !== 'company_dc');
+        updateCompLabels();
+        updateRetModeUI();
+        updateStatusBadge();
+      }
+
+      function updateStatusBadge() {
+        const badge = document.getElementById('status-badge');
+        const text = document.getElementById('status-badge-text');
+        const backBtn = document.getElementById('btn-back-to-user');
+        if (activeSampleKey) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-300 text-amber-950 border border-amber-500';
+          text.textContent = SAMPLES[activeSampleKey].label;
+          backBtn.classList.remove('hidden');
+          backBtn.classList.add('inline-flex');
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300';
+          text.textContent = activeState.importedSourceName
+            ? `自分のデータ（${activeState.importedSourceName}連携）`
+            : '自分のデータ（自動保存中）';
+          backBtn.classList.add('hidden');
+          backBtn.classList.remove('inline-flex');
+        }
+      }
+
+      function updateCompLabels() {
+        const t = activeState.compCalcType;
+        const la = document.getElementById('comp-lbl-a');
+        const lb = document.getElementById('comp-lbl-b');
+        if (t === 'salary_rate') {
+          la.textContent = '退職時基本給（円）';
+          lb.textContent = '支給係数（例: 0.85）';
+        } else if (t === 'point') {
+          la.textContent = '年間付与ポイント';
+          lb.textContent = '1ポイント単価（円）';
+        } else {
+          la.textContent = '毎月の会社積立額（円）';
+          lb.textContent = '調整係数（標準1）';
+        }
+      }
+
+      function updateRetModeUI() {
+        const m = activeState.retMode;
+        document.querySelectorAll('.ret-mode-btn').forEach(btn => {
+          const isAct = btn.dataset.retMode === m;
+          btn.className = isAct
+            ? 'ret-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-sm transition'
+            : 'ret-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white/70 transition';
+        });
+        document.getElementById('ret-panel-manual').classList.toggle('hidden', m !== 'manual');
+        document.getElementById('ret-panel-company').classList.toggle('hidden', m !== 'company');
+        document.getElementById('ret-panel-komuin').classList.toggle('hidden', m !== 'komuin');
+      }
+
+      function renderKomPresetsList() {
+        const box = document.getElementById('saved-kom-presets-list');
+        if (!box) return;
+        if (savedKomPresets.length === 0) {
+          box.innerHTML = '';
+          return;
+        }
+        box.innerHTML = '<div class="text-[10px] font-bold text-slate-500 pt-1">保存済みの自治体設定</div>' +
+          savedKomPresets.map(p => `
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs">
+              <div class="min-w-0 truncate">
+                <span class="font-bold text-slate-800">${escapeHtml(p.name)}</span>
+                <span class="text-[10px] text-slate-500 ml-1.5">支給率:${p.overrideRate !== '' ? p.overrideRate : '標準'} / 調整月額:${p.overrideAdj !== '' ? fmtYen(Number(p.overrideAdj)) : '区分'} (${p.overrideMonths}月)</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-load-kom="${escapeHtml(p.id)}" class="px-2 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-[11px]">適用</button>
+                <button type="button" data-del-kom="${escapeHtml(p.id)}" class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-[11px]">削除</button>
+              </div>
+            </div>
+          `).join('');
+      }
+
+      function renderCompanyRulesList() {
+        const box = document.getElementById('saved-company-rules-list');
+        if (!box) return;
+        if (savedCompanyRules.length === 0) {
+          box.innerHTML = '<p class="text-[11px] text-slate-400">保存済みの会社規程はまだありません。</p>';
+          return;
+        }
+        box.innerHTML = savedCompanyRules.map(r => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-slate-200 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-800 truncate">${escapeHtml(r.name)}</div>
+              <div class="text-[10px] text-slate-500">勤続${r.years}年 / 方式: ${r.calcType === 'salary_rate' ? '基本給×係数' : r.calcType === 'point' ? 'ポイント制' : '定額積立'}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-load-rule="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold">適用</button>
+              <button type="button" data-del-rule="${escapeHtml(r.id)}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">削除</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // ===== 全体再計算・描画 =====
+      function renderAll() {
+        const s = activeState;
+        const limit = getIdecoLimitMonthly(s);
+        const marginal = getMarginalRate(s.taxableIncome);
+        const retInfo = calcRetirementInfo(s);
+        const optimal = findOptimalSplit(s, retInfo);
+
+        // スライダーの現在配分
+        const rawIdeco = Math.round((s.monthlyBudget * (s.idecoRatio / 100)) / 1000) * 1000;
+        const curIdeco = Math.min(limit, s.monthlyBudget, rawIdeco);
+        const curNisa = Math.max(0, s.monthlyBudget - curIdeco);
+        const curSim = simulatePortfolio(s, curIdeco, curNisa, retInfo);
+        const nisaOnlySim = simulatePortfolio(s, 0, s.monthlyBudget, retInfo);
+        const maxIdecoMonthly = Math.min(limit, s.monthlyBudget);
+        const maxIdecoSim = simulatePortfolio(s, maxIdecoMonthly, Math.max(0, s.monthlyBudget - maxIdecoMonthly), retInfo);
+
+        // タブ1 表示
+        document.getElementById('disp-ideco-limit').textContent = `${fmtYen(limit)} / 月`;
+        document.getElementById('disp-marginal-rate').textContent =
+          `合計 ${(marginal.total * 100).toFixed(1)}%（所得税${(marginal.income * 100).toFixed(1)}%＋住民税${(marginal.resident * 100).toFixed(0)}%）`;
+
+        // トップKPI（おすすめ最適配分をメイン表示）
+        document.getElementById('top-kpi-split').textContent = `iDeCo ${fmtYen(optimal.idecoMonthly)} / NISA ${fmtYen(optimal.nisaMonthly)}`;
+        document.getElementById('top-kpi-limit').textContent = `2026年12月上限: ${fmtYen(limit)}/月`;
+        document.getElementById('top-kpi-taxsave').textContent = `${fmtYen(curSim.annualTaxSave)}/年`;
+        document.getElementById('top-kpi-taxrate').textContent = `適用税率: ${(marginal.total * 100).toFixed(1)}%（現在配分）`;
+        document.getElementById('top-kpi-retire').textContent = `${fmtMan(retInfo.amount)}`;
+        const remainRoom = Math.max(0, retInfo.deduction - retInfo.amount);
+        document.getElementById('top-kpi-deduction-room').textContent = `控除残枠: ${fmtMan(remainRoom)}`;
+        document.getElementById('top-kpi-net-total').textContent = `${fmtMan(curSim.netTotalWealth)}`;
+        const diffVsNisa = curSim.netTotalWealth - nisaOnlySim.netTotalWealth;
+        document.getElementById('top-kpi-net-diff').textContent = `NISA全額比: ${diffVsNisa >= 0 ? '+' : ''}${fmtMan(diffVsNisa)}`;
+
+        // タブ2 退職金サマリー＆公務員内訳
+        document.getElementById('ret-summary-amount').textContent = fmtMan(retInfo.amount);
+        document.getElementById('ret-summary-deduction').textContent = fmtMan(retInfo.deduction);
+        document.getElementById('ret-summary-tax-net').textContent = `税額 ${fmtMan(retInfo.tax)} ／ 手取り ${fmtMan(retInfo.net)}`;
+        const komBreak = document.getElementById('kom-breakdown');
+        if (retInfo.breakdown) {
+          const b = retInfo.breakdown;
+          komBreak.innerHTML = `
+            <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs">
+              <div class="text-slate-500">基本額（給料×支給率 ${b.rate.toFixed(3)}）</div>
+              <div class="text-base font-extrabold text-slate-900 mt-0.5">${fmtYen(b.baseAmt)}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs">
+              <div class="text-slate-500">調整額（${b.months}月 × 係数${b.adjFactor}）</div>
+              <div class="text-base font-extrabold text-slate-900 mt-0.5">${fmtYen(b.adjAmt)}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs">
+              <div class="text-sky-700">合計退職手当（概算）</div>
+              <div class="text-base font-extrabold text-sky-800 mt-0.5">${fmtYen(retInfo.amount)}</div>
+            </div>
+          `;
+        } else {
+          komBreak.innerHTML = '';
+        }
+
+        // タブ3 スライダー＆アドバイス
+        document.getElementById('slider-lbl-ideco').textContent = fmtYen(curIdeco);
+        document.getElementById('slider-lbl-nisa').textContent = fmtYen(curNisa);
+        document.getElementById('slider-hint-text').textContent =
+          rawIdeco > limit ? `※iDeCo上限(${fmtYen(limit)})を超えた分はNISAへ自動振替` : `現在比率: iDeCo ${s.idecoRatio}%`;
+
+        const adviceEl = document.getElementById('optimizer-advice-box');
+        let reasonText = '';
+        if (s.taxableIncome <= 0) {
+          reasonText = '課税所得が0円のためiDeCoの所得控除メリットがなく、いつでも引き出せる<strong>新NISA全額</strong>が最も有利です。';
+        } else if (optimal.idecoMonthly === 0) {
+          reasonText = `退職金とiDeCoの出口税負担や流動性（60歳前利用 ${s.liquidityPct}%）を踏まえると、現条件では<strong>新NISA優先</strong>がお得です。`;
+        } else {
+          reasonText = `あなたの税率<strong>${(marginal.total * 100).toFixed(1)}%</strong>・退職金<strong>${fmtMan(retInfo.amount)}</strong>・流動性制約（60歳前利用${s.liquidityPct}%）を総合計算した結果、<strong>iDeCo 月${fmtYen(optimal.idecoMonthly)} ＋ 新NISA 月${fmtYen(optimal.nisaMonthly)}</strong>が最も手取りが多くなる配分です（NISA全額比 <strong>+${fmtMan(optimal.sim.netTotalWealth - nisaOnlySim.netTotalWealth)}</strong>）。`;
+        }
+        adviceEl.innerHTML = `<div class="flex items-start gap-2"><span class="text-lg leading-none">💡</span><div>${reasonText}</div></div>`;
+
+        // サブメモ（ふるさと納税上限変化 / 特定口座課税・iDeCo手数料）
+        const deltaIdecoAnnual = (curIdeco - safeNum(s.baseIdecoMonthly, 0, 0, 75000)) * 12;
+        const denom = Math.max(0.45, 0.90 - marginal.income);
+        const furusatoDelta = Math.round((deltaIdecoAnnual * 0.10 * 0.20) / denom);
+        const furusatoMemo = deltaIdecoAnnual === 0
+          ? '比較基準のiDeCo掛金と同じため、ふるさと納税上限の変化はありません。'
+          : (furusatoDelta > 0
+            ? `iDeCoを年 <strong>+${fmtYen(deltaIdecoAnnual)}</strong> 増やすと、ふるさと納税の上限目安は約 <strong>${fmtYen(furusatoDelta)}</strong> 下がります。`
+            : `iDeCoを年 <strong>${fmtYen(deltaIdecoAnnual)}</strong> 減らすと、ふるさと納税の上限目安は約 <strong>+${fmtYen(Math.abs(furusatoDelta))}</strong> 上がります。`);
+
+        const overflowMemo = curSim.taxableGainTax > 0
+          ? `NISA枠1,800万超過分の特定口座税（20.315%）: 約 <strong>${fmtMan(curSim.taxableGainTax)}</strong> 控除済み`
+          : '投資額は新NISA生涯枠（1,800万円）内に収まっています。';
+
+        document.getElementById('optimizer-sub-notes').innerHTML = `
+          <div class="p-3 rounded-xl bg-blue-50/80 border border-blue-200 text-slate-700 leading-relaxed">
+            <div class="font-bold text-blue-900 mb-0.5">🎁 ふるさと納税上限への影響（概算）</div>
+            <div>${furusatoMemo}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed">
+            <div class="font-bold text-slate-800 mb-0.5">🧾 手数料・特定口座の反映</div>
+            <div>iDeCo累計手数料: 約 <strong>${fmtMan(curSim.feeCum)}</strong> ／ ${overflowMemo}</div>
+          </div>
+        `;
+
+        // グラフ更新
+        updateCharts(curSim, nisaOnlySim, maxIdecoSim);
+
+        // タブ4 出口戦略
+        renderExitTab(s, retInfo, curSim);
+      }
+
+      function updateCharts(curSim, nisaOnlySim, maxIdecoSim) {
+        const ctxG = document.getElementById('chart-growth');
+        const ctxC = document.getElementById('chart-comparison');
+        if (!ctxG || !ctxC || typeof Chart === 'undefined') return;
+
+        if (growthChart) growthChart.destroy();
+        growthChart = new Chart(ctxG, {
+          type: 'line',
+          data: {
+            labels: curSim.labels,
+            datasets: [
+              {
+                label: '現在の配分（節税再投資含）',
+                data: curSim.seriesTotal.map(v => Math.round(v / 10000)),
+                borderColor: '#0284c7',
+                backgroundColor: 'rgba(2, 132, 199, 0.12)',
+                fill: true,
+                tension: 0.25,
+                borderWidth: 2.5
+              },
+              {
+                label: '新NISA全額',
+                data: nisaOnlySim.seriesTotal.map(v => Math.round(v / 10000)),
+                borderColor: '#10b981',
+                borderDash: [5, 5],
+                tension: 0.25,
+                borderWidth: 2
+              },
+              {
+                label: 'iDeCo最大活用',
+                data: maxIdecoSim.seriesTotal.map(v => Math.round(v / 10000)),
+                borderColor: '#6366f1',
+                borderDash: [3, 3],
+                tension: 0.25,
+                borderWidth: 2
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+              tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y.toLocaleString()}万円` } }
+            },
+            scales: {
+              y: { ticks: { callback: v => `${v}万` } }
+            }
+          }
+        });
+
+        if (compChart) compChart.destroy();
+        compChart = new Chart(ctxC, {
+          type: 'bar',
+          data: {
+            labels: ['新NISA全額', '現在の配分', 'iDeCo最大活用'],
+            datasets: [
+              {
+                label: '実質手取り（万円）',
+                data: [
+                  Math.round(nisaOnlySim.netTotalWealth / 10000),
+                  Math.round(curSim.netTotalWealth / 10000),
+                  Math.round(maxIdecoSim.netTotalWealth / 10000)
+                ],
+                backgroundColor: ['#10b981', '#0284c7', '#6366f1'],
+                borderRadius: 6
+              },
+              {
+                label: 'iDeCo出口税額（万円）',
+                data: [
+                  Math.round(nisaOnlySim.idecoTaxUsed / 10000),
+                  Math.round(curSim.idecoTaxUsed / 10000),
+                  Math.round(maxIdecoSim.idecoTaxUsed / 10000)
+                ],
+                backgroundColor: '#f43f5e',
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+              tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y.toLocaleString()}万円` } }
+            },
+            scales: {
+              y: { ticks: { callback: v => `${v}万` } }
+            }
+          }
+        });
+      }
+
+      function renderExitTab(s, retInfo, curSim) {
+        const alertEl = document.getElementById('exit-rule-alert');
+        let border = 'border-l-amber-500 bg-amber-50/70';
+        let title = '同一年受取の判定';
+        if (curSim.ruleStatus === 'ok_10y' || curSim.ruleStatus === 'ok_19y') {
+          border = 'border-l-emerald-500 bg-emerald-50/70';
+          title = '✅ 控除を最大活用できる受取タイミングです';
+        } else if (curSim.ruleStatus === 'warn_10y' || curSim.ruleStatus === 'warn_19y') {
+          border = 'border-l-rose-500 bg-rose-50/70';
+          title = '⚠️ 2026年改正「10年ルール／19年ルール」に注意';
+        }
+        alertEl.className = `glass-card p-4 sm:p-5 border-l-4 ${border}`;
+        alertEl.innerHTML = `
+          <div class="text-sm font-bold text-slate-900">${escapeHtml(title)}</div>
+          <p class="text-xs text-slate-700 mt-1 leading-relaxed">${escapeHtml(curSim.ruleMessage)}</p>
+        `;
+
+        // ゲージ
+        const combinedDeduct = calcRetirementDeduction(Math.max(retInfo.years, curSim.totalIdecoYears));
+        const totalSum = retInfo.amount + curSim.idecoBal;
+        const scaleMax = Math.max(combinedDeduct, totalSum, 1);
+        const retPct = Math.min(100, (retInfo.amount / scaleMax) * 100);
+        const idecoInDeduct = Math.max(0, Math.min(curSim.idecoBal, combinedDeduct - retInfo.amount));
+        const idecoPct = Math.min(100 - retPct, (idecoInDeduct / scaleMax) * 100);
+        const overAmt = Math.max(0, totalSum - combinedDeduct);
+        const overPct = Math.min(100 - retPct - idecoPct, (overAmt / scaleMax) * 100);
+
+        document.getElementById('gauge-lbl-left').textContent = `合算額（退職金＋iDeCo）: ${fmtMan(totalSum)}`;
+        document.getElementById('gauge-lbl-right').textContent = `控除上限（合算時）: ${fmtMan(combinedDeduct)}`;
+        document.getElementById('gauge-bar-retire').style.width = `${retPct}%`;
+        document.getElementById('gauge-bar-ideco').style.width = `${idecoPct}%`;
+        document.getElementById('gauge-bar-over').style.width = `${overPct}%`;
+
+        // 3パターン比較テーブル
+        const sameYearTax = calcRetirementTax(totalSum, combinedDeduct);
+        const sameYearNet = totalSum - sameYearTax;
+
+        const sepIdecoTax = calcRetirementTax(curSim.idecoBal, curSim.idecoDeductAlone);
+        const sepTotalTax = retInfo.tax + sepIdecoTax;
+        const sepNet = totalSum - sepTotalTax;
+
+        // 年金受取（10年分割、65歳以上公的年金等控除の枠内と仮定した参考概算：年額が110万超部分に課税）
+        const annualAnnuity = curSim.idecoBal / 10;
+        const taxableAnnuity = Math.max(0, annualAnnuity - 1100000);
+        const annuityTaxTotal = Math.round(taxableAnnuity * 0.15 * 10);
+        const annuityNet = totalSum - (retInfo.tax + annuityTaxTotal);
+
+        const maxNet = Math.max(sameYearNet, sepNet, annuityNet);
+        const rows = [
+          {
+            name: '① 同年一括受取',
+            desc: '退職金とiDeCoを合算し控除を1回だけ適用',
+            tax: Math.max(0, sameYearTax - retInfo.tax),
+            net: sameYearNet,
+            best: sameYearNet === maxNet
+          },
+          {
+            name: '② iDeCo先→10年空けて退職金',
+            desc: '2026年10年ルールを外し、双方で控除を活用',
+            tax: sepIdecoTax,
+            net: sepNet,
+            best: sepNet === maxNet
+          },
+          {
+            name: '③ 退職金一時金＋iDeCo年金（10年）',
+            desc: '公的年金等控除を使う（他年金との合算に注意）',
+            tax: annuityTaxTotal,
+            net: annuityNet,
+            best: annuityNet === maxNet
+          }
+        ];
+
+        document.getElementById('exit-table-body').innerHTML = rows.map(r => `
+          <tr class="${r.best ? 'bg-emerald-50/60' : ''}">
+            <td class="py-2.5 px-2 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(r.name)}</td>
+            <td class="py-2.5 px-2 text-slate-600">${escapeHtml(r.desc)}</td>
+            <td class="py-2.5 px-2 text-right font-semibold text-rose-700 whitespace-nowrap">${fmtMan(r.tax)}</td>
+            <td class="py-2.5 px-2 text-right font-extrabold text-slate-900 whitespace-nowrap">${fmtMan(r.net)}</td>
+            <td class="py-2.5 px-2 text-center">${r.best ? '<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">最もお得</span>' : '<span class="text-slate-400 text-[11px]">-</span>'}</td>
+          </tr>
+        `).join('');
+      }
+
+      // ===== イベント登録 =====
+      function bindEvents() {
+        // タブ切替
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = btn.dataset.tab;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== `panel-${target}`));
+            renderAll();
+          });
+        });
+
+        // メニュー開閉
+        const menuBtn = document.getElementById('btn-menu-toggle');
+        const menuPanel = document.getElementById('menu-panel');
+        menuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          menuPanel.classList.toggle('hidden');
+        });
+        document.addEventListener('click', (e) => {
+          if (!menuPanel.contains(e.target) && e.target !== menuBtn) menuPanel.classList.add('hidden');
+        });
+
+        // サンプルボタン
+        document.querySelectorAll('.sample-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.sample;
+            if (!SAMPLES[key]) return;
+            activeSampleKey = key;
+            activeState = clone(SAMPLES[key]);
+            syncInputsFromState();
+            renderAll();
+            menuPanel.classList.add('hidden');
+            showToast(`${SAMPLES[key].label} を表示中（自分のデータは保護）`, 'info');
+          });
+        });
+
+        // 自分のデータに戻る
+        document.getElementById('btn-back-to-user').addEventListener('click', () => {
+          activeSampleKey = null;
+          activeState = userState;
+          syncInputsFromState();
+          renderAll();
+          showToast('自分のデータに戻りました', 'success');
+        });
+
+        // 最新化
+        document.getElementById('menu-refresh').addEventListener('click', () => {
+          menuPanel.classList.add('hidden');
+          const url = new URL(window.location.href);
+          url.searchParams.set('v', String(Date.now()));
+          window.location.replace(url.toString());
+        });
+
+        // リセット
+        document.getElementById('menu-reset').addEventListener('click', () => {
+          activeSampleKey = null;
+          userState = clone(DEFAULT_STATE);
+          activeState = userState;
+          saveUserStorage();
+          syncInputsFromState();
+          renderAll();
+          menuPanel.classList.add('hidden');
+          document.getElementById('json-import-summary').classList.add('hidden');
+          showToast('初期状態にリセットしました', 'info');
+        });
+
+        // JSON読込
+        const fileInput = document.getElementById('json-file-input');
+        const triggerFile = () => fileInput.click();
+        document.getElementById('btn-trigger-json').addEventListener('click', (e) => { e.stopPropagation(); triggerFile(); });
+        document.getElementById('menu-import-json').addEventListener('click', () => { menuPanel.classList.add('hidden'); triggerFile(); });
+        document.getElementById('json-dropzone').addEventListener('click', triggerFile);
+
+        const dz = document.getElementById('json-dropzone');
+        dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-sky-600'); });
+        dz.addEventListener('dragleave', () => dz.classList.remove('border-sky-600'));
+        dz.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dz.classList.remove('border-sky-600');
+          if (e.dataTransfer.files && e.dataTransfer.files[0]) handleJsonFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', () => {
+          if (fileInput.files && fileInput.files[0]) handleJsonFile(fileInput.files[0]);
+          fileInput.value = '';
+        });
+
+        // JSON保存
+        document.getElementById('menu-export-json').addEventListener('click', () => {
+          menuPanel.classList.add('hidden');
+          const payload = JSON.stringify({
+            app: 'nisa_ideco_optimizer',
+            version: '1.0',
+            exportedAt: new Date().toISOString(),
+            data: activeState
+          }, null, 2);
+          const blob = new Blob([payload], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `nisa_ideco_plan_${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+          showToast('JSONファイルを保存しました', 'success');
+        });
+
+        // 課税所得自動推定
+        document.getElementById('btn-est-taxable').addEventListener('click', () => {
+          ensureUserEditable();
+          activeState.taxableIncome = estimateTaxableFromAnnual(activeState.annualIncome);
+          saveUserStorage();
+          syncInputsFromState();
+          renderAll();
+          showToast('年収から課税所得を自動推定しました', 'success');
+        });
+
+        // 退職金モード切替
+        document.querySelectorAll('.ret-mode-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            ensureUserEditable();
+            activeState.retMode = btn.dataset.retMode;
+            saveUserStorage();
+            updateRetModeUI();
+            renderAll();
+          });
+        });
+
+        // 会社規則の保存
+        document.getElementById('btn-save-company-rule').addEventListener('click', () => {
+          const rule = {
+            id: String(Date.now()),
+            name: safeStr(activeState.compRuleName, 40) || '無題の規程',
+            calcType: activeState.compCalcType,
+            years: activeState.compYears,
+            valA: activeState.compValA,
+            valB: activeState.compValB
+          };
+          savedCompanyRules.unshift(rule);
+          savedCompanyRules = savedCompanyRules.slice(0, 20);
+          saveCompanyRulesStorage();
+          renderCompanyRulesList();
+          showToast('会社の退職金規程を保存しました', 'success');
+        });
+
+        document.getElementById('saved-company-rules-list').addEventListener('click', (e) => {
+          const loadBtn = e.target.closest('[data-load-rule]');
+          const delBtn = e.target.closest('[data-del-rule]');
+          if (loadBtn) {
+            const rule = savedCompanyRules.find(r => r.id === loadBtn.dataset.loadRule);
+            if (rule) {
+              ensureUserEditable();
+              activeState.compRuleName = rule.name;
+              activeState.compCalcType = rule.calcType;
+              activeState.compYears = rule.years;
+              activeState.compValA = rule.valA;
+              activeState.compValB = rule.valB;
+              saveUserStorage();
+              syncInputsFromState();
+              renderAll();
+              showToast(`「${rule.name}」を適用しました`, 'success');
+            }
+          } else if (delBtn) {
+            savedCompanyRules = savedCompanyRules.filter(r => r.id !== delBtn.dataset.delRule);
+            saveCompanyRulesStorage();
+            renderCompanyRulesList();
+            showToast('規程を削除しました', 'info');
+          }
+        });
+
+        // 最適配分を自動セット
+        document.getElementById('btn-apply-optimal').addEventListener('click', () => {
+          ensureUserEditable();
+          const retInfo = calcRetirementInfo(activeState);
+          const optimal = findOptimalSplit(activeState, retInfo);
+          const ratio = activeState.monthlyBudget > 0
+            ? Math.round((optimal.idecoMonthly / activeState.monthlyBudget) * 100 / 5) * 5
+            : 0;
+          activeState.idecoRatio = Math.min(100, Math.max(0, ratio));
+          saveUserStorage();
+          syncInputsFromState();
+          renderAll();
+          showToast(`おすすめ配分（iDeCo ${fmtYen(optimal.idecoMonthly)} / 月）をセットしました`, 'success');
+        });
+
+        // 全入力フィールドの双方向バインディング
+        // 都道府県・市区町村 条例検索（Google検索 / lg.jp公式例規検索）
+        const openOrdinanceSearch = (onlyLgJp) => {
+          const pref = safeStr(document.getElementById('kom-pref').value, 10);
+          const city = safeStr(document.getElementById('kom-city').value, 20);
+          if (!pref && !city) {
+            showToast('都道府県または市区町村を入力してください', 'error');
+            return;
+          }
+          const area = [pref, city].filter(Boolean).join(' ');
+          const q = onlyLgJp
+            ? `${area} 職員退職手当条例 支給割合 調整月額 site:lg.jp`
+            : `${area} 職員退職手当条例 支給率 調整月額 退職手当`;
+          window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+          showToast(`${area}の条例検索を開きました`, 'info');
+        };
+        document.getElementById('btn-search-ordinance').addEventListener('click', () => openOrdinanceSearch(false));
+        document.getElementById('btn-search-lgjp').addEventListener('click', () => openOrdinanceSearch(true));
+
+        // Gemini APIキー管理
+        let attachedKomFile = null;
+        const geminiInput = document.getElementById('inp-gemini-key');
+        try {
+          const savedKey = localStorage.getItem(STORAGE_KEY_GEMINI) || '';
+          if (savedKey) geminiInput.value = savedKey;
+        } catch (e) {}
+
+        document.getElementById('btn-save-gemini-key').addEventListener('click', () => {
+          const k = safeStr(geminiInput.value, 200);
+          if (!k) {
+            showToast('APIキーを入力してください', 'error');
+            return;
+          }
+          try {
+            localStorage.setItem(STORAGE_KEY_GEMINI, k);
+            showToast('Gemini APIキーをブラウザに保存しました', 'success');
+          } catch (e) {
+            showToast('キーの保存に失敗しました', 'error');
+          }
+        });
+
+        document.getElementById('btn-clear-gemini-key').addEventListener('click', () => {
+          geminiInput.value = '';
+          try { localStorage.removeItem(STORAGE_KEY_GEMINI); } catch (e) {}
+          showToast('Gemini APIキーを消去しました', 'info');
+        });
+
+        // 入力方法タブ切り替え（条文コピペ / URL / PDF・画像）
+        let activeOrdSrc = 'text';
+        const setOrdSrc = (src) => {
+          activeOrdSrc = src;
+          document.querySelectorAll('.ord-src-btn').forEach(b => {
+            const act = b.dataset.ordSrc === src;
+            b.className = act
+              ? 'ord-src-btn px-2 py-1.5 rounded-lg text-[11px] font-bold bg-white text-sky-700 shadow-sm transition'
+              : 'ord-src-btn px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white/60 transition';
+          });
+          document.getElementById('ord-box-text').classList.toggle('hidden', src !== 'text');
+          document.getElementById('ord-box-url').classList.toggle('hidden', src !== 'url');
+          document.getElementById('ord-box-file').classList.toggle('hidden', src !== 'file');
+        };
+        document.querySelectorAll('.ord-src-btn').forEach(b => {
+          b.addEventListener('click', () => setOrdSrc(b.dataset.ordSrc));
+        });
+
+        document.getElementById('btn-open-kom-url').addEventListener('click', () => {
+          const u = safeStr(document.getElementById('kom-url-input').value, 500);
+          if (!u || !/^https?:\/\//i.test(u)) {
+            showToast('https:// から始まる正しいURLを入力してください', 'error');
+            return;
+          }
+          window.open(u, '_blank', 'noopener,noreferrer');
+        });
+
+        // 条例PDF・画像添付
+        const komFileInput = document.getElementById('kom-file-input');
+        const komFileLabel = document.getElementById('kom-file-label');
+        const komFileClear = document.getElementById('btn-clear-kom-file');
+        komFileInput.addEventListener('change', () => {
+          const f = komFileInput.files && komFileInput.files[0];
+          if (!f) return;
+          if (f.size > MAX_ORD_FILE_BYTES) {
+            showToast('ファイルサイズが大きすぎます（上限20MB）', 'error');
+            komFileInput.value = '';
+            return;
+          }
+          attachedKomFile = f;
+          komFileLabel.textContent = safeStr(f.name, 26);
+          komFileClear.classList.remove('hidden');
+        });
+        komFileClear.addEventListener('click', () => {
+          attachedKomFile = null;
+          komFileInput.value = '';
+          komFileLabel.textContent = '条例PDF・画像を添付（任意）';
+          komFileClear.classList.add('hidden');
+        });
+
+        // ファイル -> base64
+        const readFileAsBase64 = (file) => new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => {
+            const s = String(r.result || '');
+            const idx = s.indexOf(',');
+            resolve(idx >= 0 ? s.slice(idx + 1) : s);
+          };
+          r.onerror = () => reject(new Error('file read error'));
+          r.readAsDataURL(file);
+        });
+
+        // AIで条例全文・PDFから抽出
+        const aiBtn = document.getElementById('btn-ai-parse-ordinance');
+        const aiResBox = document.getElementById('kom-ai-result');
+        aiBtn.addEventListener('click', async () => {
+          let apiKey = safeStr(geminiInput.value, 200);
+          if (!apiKey) {
+            try { apiKey = safeStr(localStorage.getItem(STORAGE_KEY_GEMINI) || '', 200); } catch (e) {}
+          }
+          if (!apiKey) {
+            showToast('先にGemini APIキーを入力・保存してください', 'error');
+            geminiInput.focus();
+            return;
+          }
+          const rawText = String(document.getElementById('kom-paste-text').value || '').trim();
+          const rawUrl = safeStr(document.getElementById('kom-url-input').value, 500);
+          const validUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+          if (activeOrdSrc === 'url' && !validUrl) {
+            showToast('https:// から始まる条例ページのURLを貼り付けてください', 'error');
+            return;
+          }
+          if (!rawText && !attachedKomFile && !validUrl) {
+            showToast('条文の貼り付け・URL・PDF添付のいずれかを入力してください', 'error');
+            return;
+          }
+
+          const origHtml = aiBtn.innerHTML;
+          aiBtn.disabled = true;
+          aiBtn.textContent = '解析中...';
+          aiResBox.classList.add('hidden');
+
+          try {
+            const years = activeState.komYears || 35;
+            const reasonLabel = activeState.komReason === 'jiko' ? '自己都合退職' : activeState.komReason === 'oubo' ? '早期退職応募認定・整理' : '定年退職';
+            const prompt = [
+              'あなたは日本の地方公務員・国家公務員の退職手当条例を読み解くアシスタントです。',
+              `現在の試算条件: 勤続年数=${years}年、退職区分=${reasonLabel}。`,
+              '提供された条例テキストまたはPDF/画像から、上記条件に適用される退職手当計算パラメータを抽出し、次のJSONのみを返してください（Markdownコードブロック不要）。',
+              '{',
+              '  "municipalityName": "自治体名（分かれば、不明なら空文字）",',
+              '  "rateForYears": 適用される最終支給率の数値（附則の調整率例83.7/100を掛けた後の値、不明ならnull）,',
+              '  "adjustmentMonthly": 代表的な調整月額（円、数値。不明ならnull）,',
+              '  "adjustmentMonths": 調整額の算入月数（標準60など数値、不明なら60）,',
+              '  "adjustmentRatio": 附則の調整率（例0.837、不明ならnull）,',
+              '  "summary": "抽出した根拠・附則の特例や注意点を100〜180文字で簡潔に"',
+              '}',
+              validUrl ? `\n--- 参照URL ---\n${validUrl}` : '',
+              rawText ? `\n--- 条例テキスト ---\n${rawText.slice(0, 120000)}` : ''
+            ].join('\n');
+
+            const parts = [{ text: prompt }];
+            if (attachedKomFile) {
+              const b64 = await readFileAsBase64(attachedKomFile);
+              parts.push({ inline_data: { mime_type: attachedKomFile.type || 'application/pdf', data: b64 } });
+            }
+
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(Object.assign({
+                contents: [{ parts }],
+                generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+              }, (validUrl && !rawText && !attachedKomFile) ? { tools: [{ url_context: {} }] } : {}))
+            });
+
+            if (!resp.ok) {
+              throw new Error(`APIエラー (${resp.status})`);
+            }
+            const data = await resp.json();
+            const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const clean = txt.replace(/```json\s*|```/g, '').trim();
+            const parsed = JSON.parse(clean);
+
+            ensureUserEditable();
+            const applied = [];
+            if (parsed.municipalityName) {
+              const mName = safeStr(parsed.municipalityName, 20);
+              if (!activeState.komCity && mName) activeState.komCity = mName;
+            }
+            if (parsed.rateForYears !== null && parsed.rateForYears !== undefined && Number.isFinite(Number(parsed.rateForYears))) {
+              activeState.komOverrideRate = safeNum(parsed.rateForYears, 0, 0, 100);
+              applied.push(`支給率: ${activeState.komOverrideRate}`);
+            }
+            if (parsed.adjustmentMonthly !== null && parsed.adjustmentMonthly !== undefined && Number.isFinite(Number(parsed.adjustmentMonthly))) {
+              activeState.komOverrideAdj = safeNum(parsed.adjustmentMonthly, 0, 0, 200000);
+              applied.push(`調整月額: ${fmtYen(activeState.komOverrideAdj)}`);
+            }
+            if (parsed.adjustmentMonths !== null && parsed.adjustmentMonths !== undefined && Number.isFinite(Number(parsed.adjustmentMonths))) {
+              activeState.komOverrideMonths = safeNum(parsed.adjustmentMonths, 60, 0, 120);
+              applied.push(`算入月数: ${activeState.komOverrideMonths}月`);
+            }
+
+            saveUserStorage();
+            syncInputsFromState();
+            renderAll();
+
+            const summaryText = safeStr(parsed.summary || '', 300);
+            const ratioNote = parsed.adjustmentRatio ? `（調整率: ${safeNum(parsed.adjustmentRatio, 0, 0, 2)}）` : '';
+            aiResBox.className = 'p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-slate-800 leading-relaxed';
+            aiResBox.innerHTML =
+              `<div class="font-bold text-emerald-800 mb-0.5">✅ AI抽出を反映しました ${escapeHtml(applied.join(' / '))} ${escapeHtml(ratioNote)}</div>` +
+              (summaryText ? `<div>${escapeHtml(summaryText)}</div>` : '');
+            showToast('AIで条例パラメータを抽出・反映しました', 'success');
+          } catch (err) {
+            console.warn(err);
+            aiResBox.classList.remove('hidden');
+            aiResBox.className = 'p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 leading-relaxed';
+            aiResBox.textContent = '読み取りに失敗しました。APIキーが正しいか、条例テキスト・PDFの内容をご確認のうえ再試行してください。';
+            showToast('AI抽出に失敗しました', 'error');
+          } finally {
+            aiBtn.disabled = false;
+            aiBtn.innerHTML = origHtml;
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+          }
+        });
+
+        // 条例テキストからの数値簡易抽出
+        document.getElementById('btn-parse-ordinance').addEventListener('click', () => {
+          const text = String(document.getElementById('kom-paste-text').value || '');
+          if (!text.trim()) {
+            showToast('条例のテキストを貼り付けてください', 'error');
+            return;
+          }
+          ensureUserEditable();
+          const extracted = [];
+          const rateMatch = text.match(/支給[率割合][^0-9]{0,12}(\d{1,2}\.\d{1,6})/);
+          if (rateMatch) {
+            activeState.komOverrideRate = safeNum(rateMatch[1], 0, 0, 100);
+            extracted.push(`支給率: ${activeState.komOverrideRate}`);
+          }
+          const adjMatch = text.match(/調整月額[^0-9]{0,12}([0-9,]{4,7})\s*円?/);
+          if (adjMatch) {
+            activeState.komOverrideAdj = safeNum(adjMatch[1].replace(/,/g, ''), 0, 0, 200000);
+            extracted.push(`調整月額: ${fmtYen(activeState.komOverrideAdj)}`);
+          }
+          const monMatch = text.match(/(\d{2,3})\s*[ヶかケ]?月/);
+          if (monMatch) {
+            const mVal = safeNum(monMatch[1], 60, 0, 120);
+            if (mVal >= 12) {
+              activeState.komOverrideMonths = mVal;
+              extracted.push(`算入月数: ${mVal}月`);
+            }
+          }
+          if (extracted.length === 0) {
+            showToast('「支給率 47.709」「調整月額 43,350円」等の形式が見つかりませんでした', 'info');
+            return;
+          }
+          saveUserStorage();
+          syncInputsFromState();
+          renderAll();
+          showToast(`反映しました（${extracted.join(' / ')}）`, 'success');
+        });
+
+        // 自治体設定の保存
+        document.getElementById('btn-save-kom-preset').addEventListener('click', () => {
+          const pref = safeStr(activeState.komPref, 10);
+          const city = safeStr(activeState.komCity, 20);
+          const name = [pref, city].filter(Boolean).join('') || 'マイ自治体条例';
+          const preset = {
+            id: String(Date.now()),
+            name,
+            pref,
+            city,
+            overrideRate: activeState.komOverrideRate,
+            overrideAdj: activeState.komOverrideAdj,
+            overrideMonths: activeState.komOverrideMonths
+          };
+          savedKomPresets.unshift(preset);
+          savedKomPresets = savedKomPresets.slice(0, 20);
+          saveKomPresetsStorage();
+          renderKomPresetsList();
+          showToast(`「${name}」の設定を保存しました`, 'success');
+        });
+
+        document.getElementById('saved-kom-presets-list').addEventListener('click', (e) => {
+          const lBtn = e.target.closest('[data-load-kom]');
+          const dBtn = e.target.closest('[data-del-kom]');
+          if (lBtn) {
+            const p = savedKomPresets.find(x => x.id === lBtn.dataset.loadKom);
+            if (p) {
+              ensureUserEditable();
+              activeState.komPref = p.pref;
+              activeState.komCity = p.city;
+              activeState.komOverrideRate = p.overrideRate;
+              activeState.komOverrideAdj = p.overrideAdj;
+              activeState.komOverrideMonths = p.overrideMonths;
+              saveUserStorage();
+              syncInputsFromState();
+              renderAll();
+              showToast(`「${p.name}」を適用しました`, 'success');
+            }
+          } else if (dBtn) {
+            savedKomPresets = savedKomPresets.filter(x => x.id !== dBtn.dataset.delKom);
+            saveKomPresetsStorage();
+            renderKomPresetsList();
+            showToast('自治体設定を削除しました', 'info');
+          }
+        });
+
+        const fieldMap = {
+          'inp-job-type': ['jobType', 'str'],
+          'inp-other-dc': ['otherDcMonthly', 'num'],
+          'inp-annual-income': ['annualIncome', 'num'],
+          'inp-taxable-income': ['taxableIncome', 'num'],
+          'inp-age': ['age', 'num'],
+          'inp-retire-age': ['retireAge', 'num'],
+          'inp-ideco-receive-age': ['idecoReceiveAge', 'num'],
+          'inp-budget': ['monthlyBudget', 'num'],
+          'inp-return-rate': ['returnRate', 'num'],
+          'inp-ideco-balance': ['idecoBalance', 'num'],
+          'inp-ideco-years': ['idecoYears', 'num'],
+          'inp-liquidity-pct': ['liquidityPct', 'num'],
+          'inp-nisa-used': ['nisaUsedMan', 'num'],
+          'inp-ideco-fee': ['idecoFeeAnnual', 'num'],
+          'inp-base-ideco': ['baseIdecoMonthly', 'num'],
+          'inp-ideco-ratio': ['idecoRatio', 'num'],
+          'ret-manual-amount': ['retManualAmount', 'num'],
+          'ret-manual-years': ['retManualYears', 'num'],
+          'comp-rule-name': ['compRuleName', 'str'],
+          'comp-calc-type': ['compCalcType', 'str'],
+          'comp-years': ['compYears', 'num'],
+          'comp-val-a': ['compValA', 'num'],
+          'comp-val-b': ['compValB', 'num'],
+          'kom-salary': ['komSalary', 'num'],
+          'kom-years': ['komYears', 'num'],
+          'kom-reason': ['komReason', 'str'],
+          'kom-adj-tier': ['komAdjTier', 'num'],
+          'kom-override-rate': ['komOverrideRate', 'optnum'],
+          'kom-override-adj': ['komOverrideAdj', 'optnum'],
+          'kom-override-months': ['komOverrideMonths', 'num'],
+          'kom-pref': ['komPref', 'str'],
+          'kom-city': ['komCity', 'str']
+        };
+
+        Object.entries(fieldMap).forEach(([id, [key, type]]) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.addEventListener('input', () => {
+            ensureUserEditable();
+            if (type === 'num') activeState[key] = safeNum(el.value, 0, 0, 1e10);
+            else if (type === 'optnum') activeState[key] = el.value === '' ? '' : safeNum(el.value, 0, 0, 1e7);
+            else activeState[key] = safeStr(el.value, 60);
+
+            if (key === 'jobType') {
+              document.getElementById('wrap-dc-other').classList.toggle('hidden', activeState.jobType !== 'company_dc');
+            }
+            if (key === 'compCalcType') updateCompLabels();
+            saveUserStorage();
+            updateStatusBadge();
+            renderAll();
+          });
+        });
+      }
+
+      function ensureUserEditable() {
+        if (activeSampleKey) {
+          userState = sanitizeState(activeState);
+          activeState = userState;
+          activeSampleKey = null;
+          updateStatusBadge();
+        }
+      }
+
+      function handleJsonFile(file) {
+        if (file.size > MAX_JSON_BYTES) {
+          showToast('ファイルサイズが大きすぎます（上限1MB）', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            const res = parseSalarySimulatorJson(parsed, file.name);
+            activeSampleKey = null;
+            userState = res.state;
+            activeState = userState;
+            saveUserStorage();
+            syncInputsFromState();
+            renderAll();
+            const sumEl = document.getElementById('json-import-summary');
+            sumEl.classList.remove('hidden');
+            sumEl.innerHTML = `<div class="font-bold text-emerald-700 mb-1">✅ ${escapeHtml(file.name)} を読み込みました</div>` +
+              `<ul class="list-disc list-inside space-y-0.5">${res.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>`;
+            showToast('JSONデータを連携しました', 'success');
+          } catch (e) {
+            showToast('JSONの形式を確認できませんでした', 'error');
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+      }
+
+      // ===== 初期化 =====
+      loadStorage();
+      bindEvents();
+      syncInputsFromState();
+      renderCompanyRulesList();
+      renderKomPresetsList();
+      renderAll();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
