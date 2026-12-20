@@ -117,18 +117,27 @@
               </div>
             </div>
 
-            <div class="border-t border-slate-100 pt-2.5">
-              <p class="text-[11px] font-bold text-slate-500 px-1 mb-1.5">データ管理（JSON連携）</p>
+            <div class="border-t border-slate-100 pt-2.5 space-y-1.5">
+              <p class="text-[11px] font-bold text-slate-500 px-1">データ管理</p>
               <div class="grid grid-cols-2 gap-1.5">
                 <button id="menu-import-json" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white transition">
                   <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-                  JSON読込
+                  データ読込
                 </button>
                 <button id="menu-export-json" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition">
                   <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                  保存(JSON)
+                  バックアップ
                 </button>
               </div>
+              <p class="text-[10px] text-slate-500 leading-snug px-1">
+                ※読込は給与データ・本アプリのバックアップ両方に対応
+              </p>
+              <button id="menu-export-lifeplan" type="button" class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-[11px] font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition">
+                📤 外部データ出力（JSON）
+              </button>
+              <p class="text-[10px] text-slate-500 leading-snug px-1">
+                ※他の試算ツールへの引き継ぎ用
+              </p>
             </div>
 
             <div class="border-t border-slate-100 pt-2.5 space-y-1.5">
@@ -209,7 +218,7 @@
               <i data-lucide="file-up" class="w-5 h-5"></i>
             </div>
             <div>
-              <h2 class="text-sm sm:text-base font-bold text-slate-900">給与・節税シミュレーターのJSONを読み込む</h2>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900">給与データ・バックアップを読み込む（JSON）</h2>
               <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
                 ファイルをドラッグ＆ドロップ、またはクリックして選択（最大1MB）。年収・社会保険料・現在のiDeCo掛金・課税所得を自動で引き継ぎます。
               </p>
@@ -2020,6 +2029,95 @@
           a.click();
           URL.revokeObjectURL(a.href);
           showToast('JSONファイルを保存しました', 'success');
+        });
+
+        // 外部データ出力（lifeplan_export.json）
+        function toLocalIsoString(date) {
+          const pad = (n) => String(Math.floor(Math.abs(n))).padStart(2, '0');
+          const offMin = -date.getTimezoneOffset();
+          const sign = offMin >= 0 ? '+' : '-';
+          return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+            `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
+            `${sign}${pad(offMin / 60)}:${pad(offMin % 60)}`;
+        }
+
+        function calcProjectedBalanceAtAge(s, idecoMonthly, nisaMonthly, targetAge) {
+          const ageNow = safeNum(s.age, 30, 18, 100);
+          const years = Math.max(0, Math.round(targetAge - ageNow));
+          const rMonthly = Math.pow(1 + safeNum(s.returnRate, 0, 0, 15) / 100, 1 / 12) - 1;
+          const nisaCapTotal = Math.max(0, (1800 - safeNum(s.nisaUsedMan, 0, 0, 1800)) * 10000);
+          const idecoFeeMonthly = safeNum(s.idecoFeeAnnual, 2052, 0, 20000) / 12;
+
+          let idecoBal = safeNum(s.idecoBalance, 0, 0, 200000000);
+          let nisaBal = 0;
+          let nisaPrincipal = 0;
+          let taxableBal = 0;
+          let taxablePrincipal = 0;
+
+          for (let y = 1; y <= years; y++) {
+            const contribActive = (ageNow + y) <= 65;
+            for (let m = 0; m < 12; m++) {
+              if (contribActive) {
+                if (idecoMonthly > 0 || idecoBal > 0) {
+                  idecoBal = Math.max(0, (idecoBal + idecoMonthly - idecoFeeMonthly) * (1 + rMonthly));
+                }
+                if (nisaPrincipal + nisaMonthly <= nisaCapTotal) {
+                  nisaBal = (nisaBal + nisaMonthly) * (1 + rMonthly);
+                  nisaPrincipal += nisaMonthly;
+                } else {
+                  const remain = Math.max(0, nisaCapTotal - nisaPrincipal);
+                  nisaBal = (nisaBal + remain) * (1 + rMonthly);
+                  nisaPrincipal += remain;
+                  const overflow = Math.max(0, nisaMonthly - remain);
+                  taxableBal = (taxableBal + overflow) * (1 + rMonthly);
+                  taxablePrincipal += overflow;
+                }
+              } else {
+                if (idecoBal > 0) idecoBal = Math.max(0, (idecoBal - 66) * (1 + rMonthly));
+                nisaBal *= (1 + rMonthly);
+                taxableBal *= (1 + rMonthly);
+              }
+            }
+          }
+          const taxableGainTax = Math.max(0, taxableBal - taxablePrincipal) * 0.20315;
+          const total = Math.round(idecoBal + nisaBal + taxableBal - taxableGainTax);
+          return Number.isFinite(total) ? Math.max(0, total) : 0;
+        }
+
+        document.getElementById('menu-export-lifeplan').addEventListener('click', () => {
+          menuPanel.classList.add('hidden');
+          const s = activeState;
+          const limit = getIdecoLimitMonthly(s);
+          const budget = safeNum(s.monthlyBudget, 0, 0, 360000);
+          const rawIdeco = Math.round((budget * (safeNum(s.idecoRatio, 0, 0, 100) / 100)) / 1000) * 1000;
+          const monthlyIdeco = Math.min(limit, budget, rawIdeco) || 0;
+          const monthlyNisa = Math.max(0, budget - monthlyIdeco) || 0;
+          const retInfo = calcRetirementInfo(s);
+          const retirementAllowance = Number.isFinite(retInfo.amount) ? Math.max(0, Math.round(retInfo.amount)) : 0;
+          const expectedBalanceAt60 = calcProjectedBalanceAtAge(s, monthlyIdeco, monthlyNisa, 60);
+          const expectedBalanceAt65 = calcProjectedBalanceAtAge(s, monthlyIdeco, monthlyNisa, 65);
+
+          const payload = JSON.stringify({
+            schema: 'nisa_ideco_to_retirement_v1',
+            exportedAt: toLocalIsoString(new Date()),
+            plan: {
+              monthlyNisa,
+              monthlyIdeco,
+              retirementAllowance,
+              expectedBalanceAt60,
+              expectedBalanceAt65
+            }
+          }, null, 2);
+
+          const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'lifeplan_export.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(a.href);
+          showToast('lifeplan_export.json を出力しました', 'success');
         });
 
         // 課税所得自動推定
